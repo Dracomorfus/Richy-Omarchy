@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for Richy Terminal attention requests
+PartOf=graphical-session.target
+
+[Path]
+PathExists=%h/.local/share/richy/checkout/.richy-runtime/attention
+
+[Install]
+WantedBy=graphical-session.target

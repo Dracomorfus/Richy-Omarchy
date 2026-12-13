@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-view'; base-uri 'none'; form-action 'none'">
+<title>{{title}} · Richy</title>
+<style>
+*{box-sizing:border-box} body{margin:0 auto;max-width:70rem;padding:2rem 4vw 6rem;background:#faf8f2;color:#112d3a;font:1.08rem/1.55 'Adwaita Sans',system-ui,sans-serif}
+header{font-weight:750;color:#006f69;letter-spacing:.13em;font-size:.8rem;text-transform:uppercase;border-bottom:1px solid #b7c9c5;padding-bottom:1.25rem}
+header::before{content:'';display:inline-block;background:#bc4729;width:.65rem;height:.65rem;border-radius:50%;margin-right:.6rem}
+h1{font-size:clamp(1.7rem,5vw,3.4rem);line-height:1.1;letter-spacing:-.04em;margin:.9em 0 .3em}p{color:#48606a}
+nav{display:flex;gap:.5rem;margin:1.6rem 0;flex-wrap:wrap}
+button,summary{font:inherit;cursor:pointer;font-weight:600} button{color:inherit;border:1px solid #91aaa7;border-radius:.6rem;padding:.5rem 1.3rem;background:transparent}
+button[aria-pressed=true]{background:#006e68;color:white;border-color:#006e68} :focus-visible{outline:3px solid #bc4729;outline-offset:4px}summary:hover,button:hover{background:#e0ebe6}
+aside{background:#112d3a;color:#fff;border-radius:1rem;padding:1.5rem 2rem 2rem;margin:1.8rem 0 2.2rem}
+aside h2{margin:0;letter-spacing:-.02em}aside p{color:#d4e6e4;margin:.2rem 0 .6rem;font-size:.94rem}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr));gap:1rem 3rem}
+h3{font-size:1rem;color:#c4dfdb;margin:1rem 0 .6rem}
+.meter{display:grid;grid-template-columns:5.5rem 1fr 4.5rem;align-items:center;gap:.5rem;margin:.5rem 0;font-variant-numeric:tabular-nums}
+.meter b{text-align:right}.meter i{background:#ffb086;height:.86rem;border-radius:.2rem}.meter+.meter i{background:#73dfcd}
+svg{display:block;width:100%;height:auto;min-width:670px} section{overflow:auto}details{border-top:1px solid #bdceca}summary{padding:1rem .4rem}span{float:right;color:#006e68}
+table{width:100%;border-collapse:collapse;margin-bottom:1rem}th,td{padding:.5rem .7rem;text-align:left;border-top:1px solid #d8e1dd;overflow-wrap:anywhere}td,th+th{text-align:right;font-variant-numeric:tabular-nums}td{white-space:nowrap}
+@media print{nav{display:none} section{overflow:visible} svg{min-width:0}body{padding:0}}
+</style></head><body><header>Richy &nbsp; / &nbsp; {{title}}</header><main>{{body}}</main>
+<script nonce="view">
+const buttons = document.querySelectorAll('button')
+for(const button of buttons) button.onclick = () => {
+  for(const b of buttons) {
+    b.setAttribute('aria-pressed',b === button)
+    document.getElementById(b.getAttribute('aria-controls')).hidden = b !== button
+  }
+}
+</script></body></html>

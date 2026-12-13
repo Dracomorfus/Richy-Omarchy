@@ -1,0 +1,251 @@
+# Richy for Omarchy
+
+**A Codex workspace that remembers where you left off.** Ask Richy to find a file, display a chart or work through a code change. Each chat gets its own checkpoint. A local test suite checks the tools and skills you rely on. For larger changes, you can coordinate workers in separate Git worktrees.
+
+[First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
+
+| If you want to… | Start here |
+| --- | --- |
+| Try Richy on one Omarchy desktop | Follow the public clone instructions below. No GitHub account is needed. |
+| Use shared coding workers, GitHub Issues or Projects | [Create a private copy](#your-own-repository) and use that checkout for setup. |
+| See what the agent will run first | Read the [agent instructions](AGENTS.md), [launcher](_tools/agent) and [resume hook](.codex/hooks.json). |
+
+## First-time setup
+
+Use a terminal in [Omarchy](https://omarchy.org/). You can run local checks before signing into anything. AI chat requires your own Codex access. GitHub, Langfuse, voice input, social tools and Windows are optional.
+
+### 1. Install the tools
+
+```bash
+omarchy pkg add git python openai-codex tmux desktop-file-utils fd
+```
+
+Richy uses Python 3.11 or newer. The checks use `desktop-file-validate` and `fd`. The launcher uses `tmux` to keep your chat open when you detach.
+
+### 2. Clone Richy
+
+Skip this step if you already cloned [your own repository](#your-own-repository). Use a Git clone so Richy can save settings inside its Git directory.
+
+```bash
+mkdir -p ~/Projects
+cd ~/Projects
+git clone https://github.com/Dracomorfus/Richy-Omarchy.git
+cd Richy-Omarchy
+```
+
+Run the following commands from inside the checkout. Review the source before accepting a Codex trust prompt.
+
+### 3. Run the local checks
+
+```bash
+./richy setup --non-interactive --tracker none --langfuse off
+./richy setup --check
+./richy skills
+./richy regress --offline
+```
+
+| Check | What success looks like |
+| --- | --- |
+| Configuration | `"configured": true` and `"problems": []`. The separate `desktop_missing` list matters for the optional desktop installer. |
+| Skills | Six names, including `omarchy`, `richy-navigation` and `show-me`. |
+| Local tests | The command exits successfully with `"failures": {}` and `"mode": "offline"`. The `report` field gives the local JSON path. |
+
+Offline checks use fixtures. They don't publish traces or issues, open browser windows or operate a Windows guest. See [Troubleshooting](#troubleshooting) if any check fails.
+
+### 4. Start Richy Terminal
+
+```bash
+codex login status || codex login
+./_tools/terminal
+```
+
+Complete sign-in with your own account. Enter device codes only on the provider's sign-in page. The launcher runs Codex in a workspace-write sandbox with on-request approvals and uses your configured model and reviewer. A new chat should list the skills, report readiness and wait for a task.
+
+Try this first.
+
+> Read my latest local regression report. Summarize what passed, what failed and which checks used fixtures. Keep the results local.
+
+Review **Recovering this Richy chat** under `/hooks` in Codex to enable the [project hook](.codex/hooks.json) when resuming a chat or compacting its context. Use `/model` to check your model. Press **Ctrl+B** then **D** to detach. Run `./_tools/terminal` to reattach.
+
+## Your own repository
+
+**For shared work, create a private repository in your own account.** Richy uses `origin` for worker claims and branches, even with issue tracking disabled. Claims share paths, worker names, issue IDs and status. Richy blocks worker writes and GitHub issue tracking against the public download repository.
+
+Choose one of the following routes. Use just one checkout for the desktop launcher.
+
+### Start from the GitHub template
+
+Select [Use this template](https://github.com/Dracomorfus/Richy-Omarchy/generate), choose your account, name the copy and select **Private**. Keep the default branch named `main`. [GitHub's template guide](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template) explains how this creates independent history.
+
+Alternatively, create and clone a private repository named `my-richy` in one pass using [GitHub CLI](https://cli.github.com/manual/gh_repo_create). Run this in place of step 2.
+
+```bash
+omarchy pkg add github-cli
+gh auth status --hostname github.com || gh auth login --hostname github.com --git-protocol https --web
+mkdir -p ~/Projects
+cd ~/Projects
+gh repo create my-richy --private --template Dracomorfus/Richy-Omarchy --clone
+cd my-richy
+```
+
+If you used the website, substitute `gh repo clone OWNER/NAME` and `cd NAME` for the last two lines, using your account and repository name. Continue with [local checks](#3-run-the-local-checks).
+
+### Keep the public clone and its update history
+
+If you already followed the public setup, you can keep the existing checkout and its local history. On a clean `main` branch, review `git status --short --branch` and `git log --oneline`. The commands below create a new private repository and publish the committed history of `main` there. Install GitHub CLI, sign in and choose an unused name first.
+
+```bash
+gh repo create my-richy --private
+git remote rename origin upstream
+git remote add origin "https://github.com/$(gh api user --jq .login)/my-richy.git"
+git config --local credential.https://github.com.helper '!gh auth git-credential'
+git push -u origin main
+```
+
+### Check your destination
+
+```bash
+git remote -v
+git ls-remote --exit-code origin refs/heads/main
+gh repo view --json nameWithOwner,visibility,hasIssuesEnabled
+```
+
+Confirm `origin` points to your copy for both fetch and push. Look for a commit hash, `PRIVATE` and Issues enabled. For an HTTPS clone where Git cannot reuse your GitHub CLI sign-in, run `git config --local credential.https://github.com.helper '!gh auth git-credential'` and repeat the checks. Set your own Git author name and email before starting workers.
+
+## Connect services
+
+Run `./richy setup` in a terminal whenever you want to change your choices. Press Enter to keep the displayed default. For local use choose `none` and skip any extras you don't need. The wizard also runs if you launch Richy before completing setup.
+
+| Feature | How to enable it | What changes |
+| --- | --- | --- |
+| GitHub Issues | In [your own repository](#your-own-repository), choose `github` and confirm the displayed destination. | Worker updates share one **Richy worker claims** comment per issue. Leave automatic filing off to review failures first. |
+| GitHub Projects | [Grant Projects access](#github-projects) and enter your linked board number. Use `0` to skip. | Richy adds tracked issues and updates status from worker claims. |
+| Langfuse | Install `uv` and provide [your project keys](#langfuse). | Regular regression runs send test names, outcomes, scores and timing data. |
+| Linear | Connect Linear in Codex Apps and choose `linear`. | Use your own team's identifiers, such as `DEMO-42`. |
+| Omarchy desktop | Choose the [launcher and attention signals](#desktop-and-voice) in a running Omarchy session. | Adds **Richy Terminal** to the app menu and enables a user-level systemd watcher. |
+| Social tools | Install Node.js 22.13+ with npm and choose API Anything. | Installs locked MCP dependencies. [Browser setup](_tools/marketplace/CONTEXT.md) is separate. |
+
+```bash
+./richy setup --verify
+```
+
+Look for `true` beside each selected service under `verified` and an empty `problems` list. With no connections selected, `verified` is empty. This checks read access without posting a test issue, comment or trace.
+
+### GitHub Projects
+
+Create a private project under the same owner as your private repository and link it to that repository. You need edit permission and a **Status** field with **Todo**, **In Progress** and **Done**. Moving an item to Done may close its issue, depending on your workflows.
+
+```bash
+gh auth refresh --hostname github.com --scopes project
+./richy setup
+./richy setup --verify
+```
+
+Choose `github` and enter the number after `/projects/` in your board URL. Skip the refresh if GitHub CLI already has the `project` scope. Use `./richy setup --non-interactive --project 0` to turn off board sync while keeping issue comments.
+
+### Langfuse
+
+Run `omarchy pkg add uv`, then `./richy setup` and enable Langfuse. Use your project's HTTPS base URL without the project path. Enter the public and secret keys at the hidden prompts. Setup installs the pinned SDK in `.richy-runtime/trace-env` and saves or reuses the owner-only `~/.local/share/richy/langfuse.env` file. Keep keys out of chat, shell commands and Git.
+
+Run `./richy setup --verify` to check access. When ready to send results, run `./richy regress` and look for `"verified": true` inside `trace`. Use `./richy regress --offline` for a local replay at any time. [See what the exporter sends](tests/evals/regression.md#interpret-the-data).
+
+### Desktop and voice
+
+Run `./richy setup --non-interactive --desktop` in Omarchy to install the launcher and enable completion signals. Questions and completion signals can bring Richy Terminal forward. Press any key to dismiss the green check. To stop the watcher, run `systemctl --user disable --now richy-attention.path`.
+
+Optional F8 dictation needs `parec`, a Python environment with Vosk at `~/.local/share/richy-voice/venv` and the `vosk-model-small-en-us-0.15` model under `~/.local/share/richy-voice/`. After configuring these separately, press F8, speak after the listening message, then press Enter to insert the draft or Esc to discard it. Review before sending.
+
+## Use the AI workflow
+
+The [workspace map](CONTEXT.md) routes each task. [AGENTS.md](AGENTS.md) explains how Richy chooses tools, tests changes and records a handoff. Use the [Omarchy skill](.agents/skills/omarchy/SKILL.md) for the host desktop. The [Windows navigation skill](.agents/skills/richy-navigation/SKILL.md) and [guest tester](tests/by_use/README.md) are for a separate Windows VM.
+
+| Try asking Richy | What happens |
+| --- | --- |
+| “Show me where README.md is in this project.” | [Show Me](.agents/skills/show-me/SKILL.md) selects the file in Files. |
+| “Show me the last regression run.” | Richy opens the interactive report in a separate browser profile on hidden workspace 3. Press **Super+3** to see it. |
+| “Check worker capacity before splitting this task.” | Richy reads active claims from Git and groups them by worker. |
+| “Compare this run with the previous passing baseline.” | Richy reports recovered, regressed and missing cases using the local evidence. |
+
+### Resume a task
+
+`./richy status` shows the latest **workspace** checkpoint. `./richy resume` inside Codex retrieves only the **current chat's** checkpoint and sourced facts. A new chat starts unbound. See the [resume contract](01_resume/CONTEXT.md), [task memory](memory/CONTEXT.md) and [recovery test](tests/evals/README.md).
+
+### Track improvements
+
+```bash
+./richy improve
+./richy workers capacity
+```
+
+The first command ranks the latest replay failures by severity and frequency. The second reads shared claims from `origin`, even with no issue tracker. Use [your own repository](#your-own-repository) before assigning work. Use `./richy workers capacity --slots 3` for a three-slot estimate or `./richy setup --non-interactive --slots 3` to save that planning limit. It is advisory. See the [worker guide](02_work/workers/CONTEXT.md) for branch, path and review checks.
+
+**Automatic filing is off by default.** A confirmed regression needs a passing baseline and two consecutive matching assertion failures on the same failing revision. Use the following commands only when you intend to share results. Substitute an actual issue from your own repository for `GH-12`.
+
+| Command | Effect |
+| --- | --- |
+| `./richy regress --file-regressions` | File or reuse issues for confirmed failures from one run on the configured private GitHub repository. |
+| `./richy setup --non-interactive --auto-file on` | Enable filing for future runs in this clone. Use `--auto-file off` to disable it. |
+| `./richy regress --issue GH-12` | Update the issue's **Richy regression** comment with results and any verified Langfuse link. |
+| `./richy improve --issue GH-12` | Read local history for the issue, including tracked outcomes and recoveries. This command doesn't publish. |
+
+See [filing rules and metrics](tests/evals/regression.md#track-regressions-by-issue) and the [regression workflow](tests/evals/CONTEXT.md).
+
+### Show files and search public sites
+
+```bash
+./richy show reveal README.md
+./richy show flow 'Intake' 'Review' 'Delivery' --title 'Project stages'
+./richy show report
+```
+
+Keep workspace 3 hidden when launching browser views. See [native previews, charts and image generation](_tools/show/CONTEXT.md). For public searches, use `omarchy install dev-env node` if you need Node.js, check `node --version` and `npm --version`, then run `./richy setup --non-interactive --social`.
+
+```bash
+./richy reddit search "linux kernel"
+./richy reddit feed python --sort top --time week
+./richy instagram profile nasa
+./richy instagram posts natgeo --browse
+./richy marketplace "standing desk"
+```
+
+Marketplace covers the Chicago area. Use `--refresh` to relearn a public operation. If Reddit requests verification, run `./richy reddit verify`, complete the check in the dedicated window and close it before retrying. See the [public search guide](_tools/marketplace/CONTEXT.md).
+
+## Deploy on another machine
+
+Follow [First-time setup](#first-time-setup) on each desktop. If you already have a private workspace, clone it instead of creating another copy. Review the recovery hook and connect your own services on that machine. Local setup uses a fresh history of test runs, handoffs and task facts.
+
+Connection choices live inside the Git directory and are shared by linked worktrees. The [ignore rules](.gitignore) exclude local memory, checkpoints, reports and runtime data. GitHub and Codex sign-ins, browser profiles and Langfuse credentials are managed separately. Review staged files before pushing. Keep private work and credentials out of public issues.
+
+## Update Richy
+
+From a clean `main` branch, run the following to update from your configured origin.
+
+```bash
+git status --short --branch
+git pull --ff-only origin main
+./richy setup --check
+./richy regress --offline
+```
+
+For a public clone, `origin` is the published version. For a private copy, this updates only from your own repository.
+
+- **Public clone with a private origin and an upstream remote** — run `git fetch upstream` and review `git diff main...upstream/main`. If appropriate, run `git merge --ff-only upstream/main`. If your history has diverged, integrate the changes on a review branch. Repeat the checks before pushing to your own origin.
+- **Template copy** — your history is independent. Compare the published files with your copy and apply the changes you want on a review branch. Recheck your local configuration before merging.
+
+Run `./richy setup` to change integrations or refresh optional dependencies.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Git asks for a login when downloading the public version | Use the exact HTTPS clone command in [step 2](#2-clone-richy). Check Git URL rewrites and network access. |
+| A command is missing or offline checks fail | Recheck the packages in step 1. Run `python3 -m unittest discover -s tests` for detailed diagnostics. |
+| Richy asks for your own origin or Git prompts during a worker check | Use a private repository and [verify the remote and helper](#check-your-destination). |
+| Issues work but Projects verification fails | Check the project permission, board number, owner, link and status options in [GitHub Projects](#github-projects). Use project number `0` to continue without a board. |
+| A second checkout opens the first session | The desktop launcher and tmux session are shared per user. Finish the existing session before switching. Review `~/.local/share/richy/checkout` if another installation owns the launcher. |
+| Desktop signals don't appear | Check `systemctl --user is-active richy-attention.path` and the [desktop setup](#desktop-and-voice). |
+| A new chat has no prior task | This is expected. Resume the original Codex chat and check its [recovery hook](https://developers.openai.com/codex/hooks/). |
+
+## License
+
+Richy's original code and documentation use the [MIT License](LICENSE). Bundled skills retain their own notices for [Blast Radius](.agents/skills/blast-radius/LICENSE), [Diagnosing Bugs](.agents/skills/diagnosing-bugs/LICENSE), [ICM Architect](.agents/skills/icm-architect/LICENSE) and [Omarchy](.agents/skills/omarchy/LICENSE).

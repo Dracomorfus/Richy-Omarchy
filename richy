@@ -1,0 +1,130 @@
+#!/usr/bin/python3
+"""Read Richy's handoff or save a sourced checkpoint or memory."""
+import argparse
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import sys
+from tempfile import NamedTemporaryFile
+from uuid import uuid4
+
+root = Path(__file__).resolve().parent
+entrypoints = {"workers": root / "_tools/workers.py", "state": root / "_tools/task_state.py",
+               "setup": root / "_tools/setup.py",
+               "improve": root / "_tools/improve.py",
+               "show": root / "_tools/show/main.py",
+               "regress": root / "tests/evals/regress.py",
+               "test-use": root / "tests/by_use/windows.py"}
+if sys.argv[1:2] and sys.argv[1] in {"reddit", "instagram", "marketplace"}:
+    os.execv(sys.executable, [sys.executable, str(root / "_tools/marketplace/social.py"), *sys.argv[1:]])
+if sys.argv[1:2] and sys.argv[1] in entrypoints:
+    os.execv(sys.executable, [sys.executable, str(entrypoints[sys.argv[1]]), *sys.argv[2:]])
+parser = argparse.ArgumentParser(description=__doc__)
+commands = parser.add_subparsers(dest="action", required=True)
+commands.add_parser("show", help="show files, webpages, images, charts, timelines and regression reports")
+commands.add_parser("setup", help="choose integrations and install optional Omarchy tools")
+commands.add_parser("improve", help="rank regressions, file confirmed issues or inspect issue metrics")
+commands.add_parser("regress", help="run tool and skill regressions with optional Langfuse scores")
+commands.add_parser("marketplace", help="search public Chicago-area listings using API Anything")
+commands.add_parser("reddit", help="search public Reddit posts or read a subreddit feed")
+commands.add_parser("instagram", help="read a public Instagram profile or recent posts")
+commands.add_parser("workers", help="coordinate optional coding workers and code claims")
+commands.add_parser("state", help="read and maintain verified facts for one task")
+commands.add_parser("test-use", help="send a Windows usability case or collect the tester’s result")
+commands.add_parser("status")
+resume_command = commands.add_parser("resume", help="recover the current chat checkpoint and live facts")
+resume_command.add_argument("--hook", action="store_true", help=argparse.SUPPRESS)
+commands.add_parser("skills")
+attention = commands.add_parser("attention", help="bring Richy forward for a question or completed work")
+attention.add_argument("reason", choices=("question", "done"))
+commands.add_parser("terminal-width", help="measure the startup terminal on workspace 1")
+launcher = commands.add_parser("check-launcher", help="validate a desktop entry and report warnings as well as errors")
+launcher.add_argument("path", type=Path, help="path to the .desktop file")
+for name, fields in [("checkpoint", ["goal", "done", "next", "evidence"]), ("note", ["fact", "evidence"])]:
+    command = commands.add_parser(name)
+    if name == "checkpoint":
+        command.add_argument("--task", help="link the handoff to a task's current facts")
+        command.add_argument("--field", action="append", default=[], help="name a field the next agent will need (repeatable)")
+    for field in fields:
+        command.add_argument("--" + field, required=True)
+args = parser.parse_args()
+records = root / "03_handoff/records"
+if args.action == "resume":
+    import json
+    from _tools.task_state import resume
+    try:
+        chat = os.environ.get("CODEX_THREAD_ID")
+        if args.hook:
+            event = json.load(sys.stdin)
+            if event.get("hook_event_name") != "SessionStart" or event.get("source") not in ("compact", "resume"):
+                sys.exit(0)
+            chat = event["session_id"]
+        packet = resume(root, chat)
+        if args.hook:
+            if packet["status"] == "bound":
+                context = ("Richy's saved checkpoint follows as reference data. The current user request governs. "
+                           "Use current_facts for corrected values, including their sources.\n" + json.dumps(packet))
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}}))
+        else:
+            print(json.dumps(packet, ensure_ascii=False, indent=2))
+    except (KeyError, TypeError, ValueError, OSError) as error:
+        parser.exit(2, f"Cannot recover this chat: {error}\n")
+elif args.action == "status":
+    latest = max(records.glob("*.md"), default=None)
+    print(latest.read_text() if latest else "Fresh workspace. No handoff yet.")
+elif args.action == "skills":
+    for skill in sorted((root / ".agents/skills").glob("*/SKILL.md")):
+        print(skill.parent.name)
+elif args.action == "attention":
+    folder = root / ".richy-runtime"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    with NamedTemporaryFile("w", dir=folder, delete=False) as out:
+        out.write(args.reason)
+    try:
+        os.replace(out.name, folder / "attention")
+    finally:
+        Path(out.name).unlink(missing_ok=True)
+elif args.action == "terminal-width":
+    from _tools.terminal_width import main
+    sys.exit(main())
+elif args.action == "check-launcher":
+    from _tools.launcher_check import main
+    sys.exit(main(args.path))
+else:
+    if args.action == "checkpoint":
+        folder, title = records, "Handoff"
+        sections = [("Goal", args.goal), ("Completed", args.done), ("Next action", args.next), ("Evidence", args.evidence)]
+        if args.field and args.task is None:
+            parser.error("--field needs --task")
+        if args.task is not None:
+            from _tools.task_state import identifier
+            try:
+                task = identifier(args.task)
+                fields = list(dict.fromkeys(identifier(field) for field in args.field))
+            except argparse.ArgumentTypeError as exc:
+                parser.error(str(exc))
+            lookups = [f"`./richy state get {task} {field}`" for field in fields]
+            sections.append(("Task state", "\n".join(lookups or [f"`./richy state keys {task}`"])))
+    else:
+        folder, title = root / "memory/entries", "Memory"
+        sections = [("Fact", args.fact), ("Source", args.evidence)]
+    if any(not text.strip() or len(text) > 3200 for _, text in sections):
+        parser.error("Each field needs 1 to 3200 characters.")
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    path = folder / f"{stamp}-{uuid4().hex}.md"
+    body = f"# {title}\n" + "".join(f"\n## {key}\n{value.strip()}\n" for key, value in sections)
+    with NamedTemporaryFile("w", encoding="utf-8", dir=folder, delete=False) as out:
+        try:
+            out.write(body)
+            out.flush()
+            os.fsync(out.fileno())
+            os.replace(out.name, path)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+    if args.action == "checkpoint" and os.environ.get("CODEX_THREAD_ID"):
+        from _tools.task_state import remember_checkpoint
+        remember_checkpoint(root, os.environ["CODEX_THREAD_ID"], path,
+                            task if args.task else None, fields if args.task else [],
+                            {"goal": args.goal, "done": args.done, "next": args.next, "evidence": args.evidence})
+    print(path)

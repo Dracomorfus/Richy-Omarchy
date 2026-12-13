@@ -1,0 +1,19 @@
+# Per-machine task history and preferences
+/03_handoff/records/
+/memory/entries/
+/memory/state/
+/.richy-runtime/
+/_tools/marketplace/node_modules/
+
+# Local credentials and agent configuration
+/.aws/
+/.codex/*
+!/.codex/hooks.json
+.env
+.env.*
+!.env.example
+
+# Python runtime files
+__pycache__/
+*.py[cod]
+.venv/

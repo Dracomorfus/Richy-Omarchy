@@ -1,0 +1,4 @@
+interface:
+  display_name: "Show Me"
+  short_description: "Display files, web pages, images, and charts on Omarchy"
+  default_prompt: "Use $show-me to present the requested item in the right Omarchy app and verify that it opened."

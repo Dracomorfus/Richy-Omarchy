@@ -1,0 +1,9 @@
+{
+  "name": "richy-marketplace",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "api-anything": "0.7.0",
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}

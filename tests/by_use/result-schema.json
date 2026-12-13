@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["case_id", "status", "observation", "actions"],
+  "properties": {
+    "case_id": {"type": "string"},
+    "status": {"type": "string", "enum": ["pass", "fail", "blocked"]},
+    "observation": {"type": "string"},
+    "actions": {"type": "array", "items": {"type": "string"}}
+  }
+}

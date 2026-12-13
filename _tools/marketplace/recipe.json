@@ -1,0 +1,25 @@
+{
+  "site": "marketplace",
+  "op": "search",
+  "trigger": "https://www.facebook.com/marketplace/chicago/search/?query={query}",
+  "args": {
+    "query": "desk"
+  },
+  "args2": {
+    "query": "bicycle"
+  },
+  "args3": {
+    "query": "sofa"
+  },
+  "intent": "search public listings by keyword with title price and listing URL",
+  "fresh": true,
+  "embedded": "\"marketplace_search\":(\\{)",
+  "extract": "feed_units.edges",
+  "pick": [
+    "item=node.listing.id",
+    "title=node.listing.marketplace_listing_title",
+    "price=node.listing.listing_price.formatted_amount",
+    "city=node.listing.location.reverse_geocode.city",
+    "state=node.listing.location.reverse_geocode.state"
+  ]
+}

@@ -1,0 +1,284 @@
+"""Set up a Richy clone. Connections and optional installs require opt-in."""
+import argparse
+import getpass
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import warnings
+from pathlib import Path
+from urllib.parse import urlsplit
+
+sys.dont_write_bytecode = True
+import connections
+import install_desktop
+import worker_github
+
+ROOT = Path(__file__).resolve().parents[1]
+ENV = Path.home() / ".local/share/richy/langfuse.env"
+TRACE = ROOT / ".richy-runtime/trace-env/bin/python"
+SOCIAL = ROOT / "_tools/marketplace"
+SDK = "langfuse==5.3.0"
+
+
+def yes(prompt, default=False):
+    while True:
+        answer = input(prompt + (" [Y/n] " if default else " [y/N] ")).strip().lower()
+        if answer in ("", "y", "yes", "n", "no"):
+            return answer.startswith("y") if answer else default
+        print("Enter yes or no.")
+
+
+def credentials_ready():
+    return (ENV.is_file() and not ENV.is_symlink() and ENV.stat().st_uid == os.getuid()
+            and not stat.S_IMODE(ENV.stat().st_mode) & 0o077)
+
+
+def create_credentials():
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise ValueError("Enter Langfuse keys only from an interactive terminal.")
+    base = input("Langfuse project base URL (HTTPS, without /project/...) ").strip().rstrip("/")
+    url = urlsplit(base)
+    if (url.scheme != "https" or not url.hostname or url.username is not None or url.query
+            or url.fragment or url.path or not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]+)?", base)):
+        raise ValueError("Enter an HTTPS origin such as https://cloud.langfuse.com.")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        public = getpass.getpass("Langfuse public key (hidden) ")
+        secret = getpass.getpass("Langfuse secret key (hidden) ")
+    if not all(re.fullmatch(r"[A-Za-z0-9._-]+", value) for value in (public, secret)):
+        raise ValueError("Missing or invalid key. No credentials saved.")
+    ENV.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with ENV.open("x") as out:
+        os.fchmod(out.fileno(), 0o600)
+        out.write(f"LANGFUSE_BASE_URL={base}\nLANGFUSE_PUBLIC_KEY={public}\nLANGFUSE_SECRET_KEY={secret}\n")
+
+
+def ensure_langfuse(interactive):
+    if not ENV.exists() and interactive:
+        print("Use a Langfuse project's API keys. They stay in ~/.local/share/richy/langfuse.env.")
+        create_credentials()
+    if not credentials_ready():
+        raise ValueError("Provide ~/.local/share/richy/langfuse.env as a private regular file (mode 600).")
+    if not TRACE.exists():
+        subprocess.run(["uv", "venv", "--python", sys.executable, TRACE.parents[1]], check=True)
+    elif subprocess.run([TRACE, "-I", "-c",
+                         "from importlib.metadata import version;print(version('langfuse'))"],
+                        check=False, capture_output=True, text=True).stdout.strip() == SDK.split("==")[1]:
+        return
+    subprocess.run(["uv", "pip", "install", "--python", TRACE, SDK], check=True)
+
+
+def verified_langfuse():
+    if not credentials_ready() or not TRACE.exists():
+        return False
+    result = subprocess.run([TRACE, "-I", ROOT / "tests/evals/publish.py", "--check"], text=True,
+                            check=False, capture_output=True, timeout=35,
+                            env={"PATH": "/usr/bin:/bin", "HOME": str(Path.home())})
+    return result.returncode == 0 and json.loads(result.stdout).get("verified") is True
+
+
+def verify_tracker(settings):
+    if settings["tracker"] == "github":
+        if connections.github_origin(ROOT) != settings["repository"]:
+            raise ValueError("GitHub origin changed. Review the destination in ./richy setup.")
+        repository = worker_github.check(settings["repository"])
+        if settings.get("auto_file") and repository.get("private") is not True:
+            raise ValueError("Filing requires a private GitHub repository.")
+        worker_github.identifier(worker_github.api("user"))
+    elif settings["tracker"] == "linear":
+        from worker_linear import LinearSession
+        with LinearSession() as session:
+            if not session.call("get_user", query="me").get("id"):
+                raise RuntimeError("Linear did not return a connected account.")
+
+
+def doctor(settings, online):
+    problems = []
+    missing = [name for name in ("git", "desktop-file-validate", "fd") if not shutil.which(name)]
+    if missing:
+        problems.append("Install for local tests: " + ", ".join(missing))
+    result = {"configured": connections.settings_file(ROOT).is_file(),
+              "tracker": settings["tracker"], "langfuse": settings["langfuse"],
+              "desktop_missing": [c for c in install_desktop.REQUIRED if not shutil.which(c)],
+              "social_installed": (SOCIAL / "node_modules/api-anything/package.json").is_file(),
+              "problems": problems}
+    result.update({k: settings[k] for k in ("slots", "project") if k in settings})
+    result["auto_file"] = settings.get("auto_file", False)
+    if settings["tracker"] == "github":
+        result["repository"] = settings["repository"]
+        if not shutil.which("gh"):
+            problems.append("Install GitHub CLI and run gh auth login --hostname github.com --web.")
+        if connections.github_origin(ROOT) != settings["repository"]:
+            problems.append("Origin changed. Review the destination in ./richy setup.")
+    if settings["tracker"] == "linear" and not shutil.which("codex"):
+        problems.append("Install Codex and connect Linear in Apps.")
+    if settings["langfuse"] and not (credentials_ready() and TRACE.is_file()):
+        problems.append("Check Langfuse credentials and run ./richy setup to install the SDK.")
+    if online:
+        verified = {}
+        if settings["tracker"] != "none":
+            tracker = settings["tracker"]
+            try:
+                verify_tracker(settings)
+                verified[tracker] = True
+            except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError):
+                verified[tracker] = False
+                problems.append(f"Could not verify {tracker}. Check the account and repository or app access.")
+        if settings.get("project"):
+            import project_board
+            try:
+                result["project_url"] = project_board.inspect(ROOT, settings)["url"]
+                verified["project"] = True
+            except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
+                verified["project"] = False
+                problems.append("Check the private project link, Status field and gh project permission.")
+        if settings["langfuse"]:
+            try:
+                verified["langfuse"] = verified_langfuse()
+            except (OSError, ValueError, subprocess.SubprocessError):
+                verified["langfuse"] = False
+            if not verified["langfuse"]:
+                problems.append("Could not verify the Langfuse project. Check its endpoint and keys.")
+        result["verified"] = verified
+    print(json.dumps(result, indent=2))
+    return 1 if problems else 0
+
+
+def choose_tracker(current):
+    print("\nWorker status can update one comment per issue. Git claims always use origin.")
+    print("  github   GitHub Issues on your own repository (see README.md to set up origin)")
+    print("  linear   Existing Linear connection in Codex Apps")
+    print("  none     Local setup, recommended for a first run from the public clone")
+    while True:
+        choice = input(f"Choose github, linear or none [{current}] ").strip().lower() or current
+        if choice in connections.TRACKERS:
+            return choice
+
+
+def offer_login(binary, check, login):
+    if not shutil.which(binary):
+        print(f"Install {binary} before using this connection.")
+        return
+    if (subprocess.run([binary, *check], check=False, capture_output=True, timeout=25).returncode
+            and yes(f"Start {binary} sign-in now?")):
+        subprocess.run([binary, *login], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="richy setup", description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--check", action="store_true", help="inspect local configuration without connecting")
+    modes.add_argument("--verify", action="store_true", help="also test enabled connections without publishing")
+    modes.add_argument("--first-run", action="store_true", help=argparse.SUPPRESS)
+    modes.add_argument("--non-interactive", action="store_true", help="apply only the specified settings")
+    parser.add_argument("--tracker", choices=connections.TRACKERS)
+    parser.add_argument("--project", type=int, help="linked private GitHub Project number, 0 to disable")
+    parser.add_argument("--slots", type=int, help="planned concurrent claims, 0 for unknown")
+    parser.add_argument("--auto-file", choices=("on", "off"), help="file confirmed replay failures on GitHub")
+    parser.add_argument("--langfuse", choices=("on", "off"), help="on installs the pinned SDK using uv")
+    parser.add_argument("--social", action="store_true", help="install the locked MCP dependencies using npm")
+    parser.add_argument("--desktop", action="store_true", help="install the Omarchy launcher and attention watcher")
+    args = parser.parse_args()
+    if args.first_run and connections.settings_file(ROOT).exists():
+        return 0
+    settings = connections.read(ROOT)
+    if args.check or args.verify:
+        if (args.tracker or args.langfuse or args.social or args.desktop or args.auto_file
+                or args.project is not None or args.slots is not None):
+            parser.error("Use a separate setup command to make changes.")
+        return doctor(settings, args.verify)
+    os.umask(0o077)
+    interactive = not args.non_interactive
+    if interactive:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            parser.error("Use a terminal for guided setup, or pass --non-interactive.")
+        print("Richy setup • local tests and task memory work without a tracker or tracing.")
+        offer_login("codex", ["login", "status"], ["login"])
+    tracker = args.tracker or (choose_tracker(settings["tracker"]) if interactive else settings["tracker"])
+    data = {"tracker": tracker, "langfuse": settings["langfuse"]}
+    slots = args.slots if args.slots is not None else settings.get("slots")
+    if slots:
+        data["slots"] = slots
+    if (args.project or 0) < 0 or (slots or 0) < 0:
+        parser.error("Use a positive number or 0 to disable.")
+    if tracker == "github":
+        try:
+            origin = connections.github_origin(ROOT)
+        except ValueError as error:
+            if not interactive:
+                raise
+            print(error)
+            if not yes("Continue setup without an issue tracker?", True):
+                raise
+            data["tracker"] = "none"
+    if data["tracker"] == "github":
+        if interactive:
+            if not yes(f"Allow worker status comments on GitHub Issues in {origin}?",
+                       settings.get("repository") == origin):
+                data["tracker"] = "none"
+            else:
+                offer_login("gh", ["auth", "status", "--hostname", "github.com"],
+                            ["auth", "login", "--hostname", "github.com", "--web"])
+        if data["tracker"] == "github":
+            if not interactive and not args.tracker and origin != settings.get("repository"):
+                raise ValueError("GitHub origin changed. Select the tracker again to confirm.")
+            data["repository"] = origin
+            filing = settings.get("auto_file", False) if origin == settings.get("repository") else False
+            if args.auto_file:
+                filing = args.auto_file == "on"
+            elif interactive:
+                filing = yes(f"Automatically open issues in {origin} for confirmed regression failures?", filing)
+            if filing:
+                if (args.auto_file or interactive) and worker_github.check(origin).get("private") is not True:
+                    raise ValueError("Automatic issue filing requires a private repository.")
+                data["auto_file"] = True
+            previous = settings.get("project", 0) if origin == settings.get("repository") else 0
+            project = args.project
+            if project is None and interactive:
+                print("Optional board sync moves issues with worker claims. Done may close an issue via GitHub.")
+                project = int(input(f"Linked private GitHub Project number, 0 to skip [{previous}] ") or previous)
+            if project is None:
+                project = previous
+            if project:
+                import project_board
+                data["project"] = project
+                connections.validate(data)
+                if args.project is not None or interactive:
+                    try:
+                        project_board.inspect(ROOT, data)
+                    except (KeyError, TypeError, ValueError, RuntimeError) as error:
+                        raise ValueError("Check board linkage, Status and gh auth refresh -s project.") from error
+    elif tracker == "linear" and interactive:
+        print("Connect Linear in Codex Apps with access to your team. Use ./richy setup --verify to check it.")
+    if (args.project or args.auto_file == "on") and data["tracker"] != "github":
+        parser.error("Select GitHub before enabling project sync or issue filing.")
+    if args.langfuse or interactive:
+        enabled = (args.langfuse == "on" if args.langfuse else
+                   yes("\nInstall the Langfuse SDK with uv and send sanitized test names, scores and timings?",
+                       settings["langfuse"]))
+        if enabled:
+            ensure_langfuse(interactive)
+        data["langfuse"] = enabled
+    connections.save(ROOT, data)
+    if args.social or (interactive and yes("Install API Anything and MCP dependencies with npm?")):
+        subprocess.run(["npm", "ci", "--ignore-scripts", "--prefix", SOCIAL], check=True)
+    if args.desktop or (interactive and yes("Install Richy Terminal and enable desktop attention signals?")):
+        install_desktop.install(ROOT)
+    probe = interactive and (data["langfuse"] or data["tracker"] != "none") and yes(
+        "Verify the enabled connections now without posting comments or traces?", True)
+    print("Preferences saved for this clone. Review the recovery hook in Codex /hooks.")
+    print("Run ./richy regress --offline for local checks or ./richy setup --verify to test connections.")
+    return doctor(data, probe)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("Setup stopped. Run ./richy setup to continue.")
+    except (OSError, ValueError, RuntimeError, getpass.GetPassWarning, subprocess.SubprocessError) as error:
+        sys.exit(f"Setup failed: {error}")

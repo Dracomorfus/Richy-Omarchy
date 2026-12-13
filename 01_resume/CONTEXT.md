@@ -1,0 +1,4 @@
+# Resume this chat
+Run `./richy resume` on startup and use the current request to decide whether to continue. Codex supplies the same packet after this chat compacts or reopens. It contains the goal, completed work, next action, checkpoint evidence and current sourced facts. The packet is scoped to the Codex thread ID and the repository. Linked checkouts share the pointer. A later correction or withdrawal takes precedence over older handoff prose. Recheck changeable facts before acting.
+
+An unbound chat starts fresh. On assignment, create a checkpoint with a stable `--task`, the user’s goal and the next action. Tag a new task when the assignment changes. If the user expressly asks to recover older work, use `./richy state tasks` and inspect matching handoffs before binding it. `./richy status` shows the workspace-wide chronology.

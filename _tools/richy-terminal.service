@@ -1,0 +1,8 @@
+[Unit]
+Description=Open Richy Terminal for a desktop request
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/share/richy/checkout
+ExecStart=/usr/bin/xdg-terminal-exec --app-id=org.richy.Terminal.Startup --title=Richy -- %h/.local/share/richy/checkout/_tools/terminal

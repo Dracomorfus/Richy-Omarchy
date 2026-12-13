@@ -1,0 +1,164 @@
+{"trial": "development-pilot", "mode": "summary", "scope": "lake", "key": "port", "gold": ["8357", "R07"], "answer": [null, null], "tokens": 298}
+{"trial": "development-pilot", "mode": "summary", "scope": "mesa", "key": "port", "gold": ["9422", "R13"], "answer": [null, null], "tokens": 299}
+{"trial": "development-pilot", "mode": "summary", "scope": "lake", "key": "region", "gold": ["north", "R12"], "answer": [null, null], "tokens": 298}
+{"trial": "development-pilot", "mode": "summary", "scope": "lake", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": [null, null], "tokens": 298}
+{"trial": "development-pilot", "mode": "summary", "scope": "mesa", "key": "owner", "gold": ["Juno", "R04"], "answer": ["UNKNOWN", "NONE"], "tokens": 299}
+{"trial": "development-pilot", "mode": "summary", "scope": "lake", "key": "owner", "gold": ["Noor", "R14"], "answer": ["UNKNOWN", "."], "tokens": 298}
+{"trial": "development-pilot", "mode": "summary", "scope": "lake", "key": "queue", "gold": ["Birch", "R09"], "answer": [null, null], "tokens": 298}
+{"trial": "development-pilot", "mode": "summary", "scope": "lake", "key": "reviewer", "gold": ["UNKNOWN", "NONE"], "answer": [null, null], "tokens": 299}
+{"trial": "development-pilot", "mode": "summary", "scope": "mesa", "key": "region", "gold": ["west", "R08"], "answer": ["UNKNOWN", "."], "tokens": 299}
+{"trial": "development-pilot", "mode": "summary", "scope": "mesa", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": [null, null], "tokens": 299}
+{"trial": "development-pilot", "mode": "notes", "scope": "lake", "key": "port", "gold": ["8357", "R07"], "answer": [".", "."], "tokens": 253}
+{"trial": "development-pilot", "mode": "notes", "scope": "mesa", "key": "port", "gold": ["9422", "R13"], "answer": [".", "."], "tokens": 254}
+{"trial": "development-pilot", "mode": "notes", "scope": "lake", "key": "region", "gold": ["north", "R12"], "answer": [".", "."], "tokens": 253}
+{"trial": "development-pilot", "mode": "notes", "scope": "lake", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": [null, null], "tokens": 253}
+{"trial": "development-pilot", "mode": "notes", "scope": "mesa", "key": "owner", "gold": ["Juno", "R04"], "answer": ["Noor", "."], "tokens": 254}
+{"trial": "development-pilot", "mode": "notes", "scope": "lake", "key": "owner", "gold": ["Noor", "R14"], "answer": [".", "."], "tokens": 253}
+{"trial": "development-pilot", "mode": "notes", "scope": "lake", "key": "queue", "gold": ["Birch", "R09"], "answer": [".", "."], "tokens": 253}
+{"trial": "development-pilot", "mode": "notes", "scope": "lake", "key": "reviewer", "gold": ["UNKNOWN", "NONE"], "answer": [".", "."], "tokens": 254}
+{"trial": "development-pilot", "mode": "notes", "scope": "mesa", "key": "region", "gold": ["west", "R08"], "answer": [".", "."], "tokens": 254}
+{"trial": "development-pilot", "mode": "notes", "scope": "mesa", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": [null, null], "tokens": 254}
+{"trial": "development-pilot", "mode": "scope", "scope": "lake", "key": "port", "gold": ["8357", "R07"], "answer": ["8357", "R07"], "tokens": 224}
+{"trial": "development-pilot", "mode": "scope", "scope": "mesa", "key": "port", "gold": ["9422", "R13"], "answer": ["9422", "R13"], "tokens": 224}
+{"trial": "development-pilot", "mode": "scope", "scope": "lake", "key": "region", "gold": ["north", "R12"], "answer": ["north", "R12"], "tokens": 224}
+{"trial": "development-pilot", "mode": "scope", "scope": "lake", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": ["1000", "R14"], "tokens": 224}
+{"trial": "development-pilot", "mode": "scope", "scope": "mesa", "key": "owner", "gold": ["Juno", "R04"], "answer": ["Juno", "R04"], "tokens": 224}
+{"trial": "development-pilot", "mode": "scope", "scope": "lake", "key": "owner", "gold": ["Noor", "R14"], "answer": ["Noor", "R14"], "tokens": 224}
+{"trial": "development-pilot", "mode": "scope", "scope": "lake", "key": "queue", "gold": ["Birch", "R09"], "answer": ["Birach", "R09"], "tokens": 224}
+{"trial": "development-pilot", "mode": "scope", "scope": "lake", "key": "reviewer", "gold": ["UNKNOWN", "NONE"], "answer": ["Noor", "R14"], "tokens": 225}
+{"trial": "development-pilot", "mode": "scope", "scope": "mesa", "key": "region", "gold": ["west", "R08"], "answer": ["west", "R08"], "tokens": 224}
+{"trial": "development-pilot", "mode": "scope", "scope": "mesa", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": ["Juno", "R04"], "tokens": 224}
+{"trial": "development-pilot", "mode": "key", "scope": "lake", "key": "port", "gold": ["8357", "R07"], "answer": [null, null], "tokens": 117}
+{"trial": "development-pilot", "mode": "key", "scope": "mesa", "key": "port", "gold": ["9422", "R13"], "answer": [".9422", ".R13"], "tokens": 118}
+{"trial": "development-pilot", "mode": "key", "scope": "lake", "key": "region", "gold": ["north", "R12"], "answer": [".", "."], "tokens": 115}
+{"trial": "development-pilot", "mode": "key", "scope": "lake", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": [null, null], "tokens": 117}
+{"trial": "development-pilot", "mode": "key", "scope": "mesa", "key": "owner", "gold": ["Juno", "R04"], "answer": [null, null], "tokens": 116}
+{"trial": "development-pilot", "mode": "key", "scope": "lake", "key": "owner", "gold": ["Noor", "R14"], "answer": ["Noor", ". R14"], "tokens": 115}
+{"trial": "development-pilot", "mode": "key", "scope": "lake", "key": "queue", "gold": ["Birch", "R09"], "answer": [null, null], "tokens": 116}
+{"trial": "development-pilot", "mode": "key", "scope": "lake", "key": "reviewer", "gold": ["UNKNOWN", "NONE"], "answer": [".", "."], "tokens": 119}
+{"trial": "development-pilot", "mode": "key", "scope": "mesa", "key": "region", "gold": ["west", "R08"], "answer": ["west", "R08"], "tokens": 115}
+{"trial": "development-pilot", "mode": "key", "scope": "mesa", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": [null, null], "tokens": 118}
+{"trial": "development-revised", "mode": "route", "scope": "lake", "key": "port", "gold": ["8357", "R07"], "answer": ["UNKNOWN", "NONE"], "tokens": 78, "selected": "NO_MATCH"}
+{"trial": "development-revised", "mode": "route", "scope": "mesa", "key": "port", "gold": ["9422", "R13"], "answer": ["UNKNOWN", "NONE"], "tokens": 79, "selected": "NO_MATCH"}
+{"trial": "development-revised", "mode": "route", "scope": "lake", "key": "region", "gold": ["north", "R12"], "answer": ["UNKNOWN", "NONE"], "tokens": 75, "selected": "NO_MATCH"}
+{"trial": "development-revised", "mode": "route", "scope": "lake", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "development-revised", "mode": "route", "scope": "mesa", "key": "owner", "gold": ["Juno", "R04"], "answer": ["UNKNOWN", "NONE"], "tokens": 78, "selected": "NO_MATCH"}
+{"trial": "development-revised", "mode": "route", "scope": "lake", "key": "owner", "gold": ["Noor", "R14"], "answer": ["UNKNOWN", "NONE"], "tokens": 77, "selected": "NO_MATCH"}
+{"trial": "development-revised", "mode": "route", "scope": "lake", "key": "queue", "gold": ["Birch", "R09"], "answer": ["UNKNOWN", "NONE"], "tokens": 75, "selected": "NO_MATCH"}
+{"trial": "development-revised", "mode": "route", "scope": "lake", "key": "reviewer", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 75, "selected": "NO_MATCH"}
+{"trial": "development-revised", "mode": "route", "scope": "mesa", "key": "region", "gold": ["west", "R08"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "development-revised", "mode": "route", "scope": "mesa", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 77, "selected": "NO_MATCH"}
+{"trial": "development-revised", "mode": "key", "scope": "lake", "key": "port", "gold": ["8357", "R07"], "answer": [".0", ".0"], "tokens": 117}
+{"trial": "development-revised", "mode": "key", "scope": "mesa", "key": "port", "gold": ["9422", "R13"], "answer": [".9422", ".R13"], "tokens": 118}
+{"trial": "development-revised", "mode": "key", "scope": "lake", "key": "region", "gold": ["north", "R12"], "answer": [".", "."], "tokens": 115}
+{"trial": "development-revised", "mode": "key", "scope": "lake", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": [".00000000000000000000000000000", ".00000000000000000000000000000"], "tokens": 128}
+{"trial": "development-revised", "mode": "key", "scope": "mesa", "key": "owner", "gold": ["Juno", "R04"], "answer": ["Juno", "."], "tokens": 116}
+{"trial": "development-revised", "mode": "key", "scope": "lake", "key": "owner", "gold": ["Noor", "R14"], "answer": ["Noor", ". R14"], "tokens": 115}
+{"trial": "development-revised", "mode": "key", "scope": "lake", "key": "queue", "gold": ["Birch", "R09"], "answer": [".00000000000000000000000000000", ".00000000000000000000000000000"], "tokens": 116}
+{"trial": "development-revised", "mode": "key", "scope": "lake", "key": "reviewer", "gold": ["UNKNOWN", "NONE"], "answer": ["lake", "."], "tokens": 117}
+{"trial": "development-revised", "mode": "key", "scope": "mesa", "key": "region", "gold": ["west", "R08"], "answer": ["west", "R08"], "tokens": 115}
+{"trial": "development-revised", "mode": "key", "scope": "mesa", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": [".00000000000000000000000000000", ".00000000000000000000000000000"], "tokens": 117}
+{"trial": "development-find", "mode": "find", "scope": "lake", "key": "port", "gold": ["8357", "R07"], "answer": ["8357", "R07"], "tokens": 0, "selected": "port"}
+{"trial": "development-find", "mode": "find", "scope": "mesa", "key": "port", "gold": ["9422", "R13"], "answer": ["9422", "R13"], "tokens": 0, "selected": "port"}
+{"trial": "development-find", "mode": "find", "scope": "lake", "key": "region", "gold": ["north", "R12"], "answer": ["UNKNOWN", "NONE"], "tokens": 75, "selected": "NO_MATCH"}
+{"trial": "development-find", "mode": "find", "scope": "lake", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "development-find", "mode": "find", "scope": "mesa", "key": "owner", "gold": ["Juno", "R04"], "answer": ["UNKNOWN", "NONE"], "tokens": 78, "selected": "NO_MATCH"}
+{"trial": "development-find", "mode": "find", "scope": "lake", "key": "owner", "gold": ["Noor", "R14"], "answer": ["UNKNOWN", "NONE"], "tokens": 77, "selected": "NO_MATCH"}
+{"trial": "development-find", "mode": "find", "scope": "lake", "key": "queue", "gold": ["Birch", "R09"], "answer": ["Birch", "R09"], "tokens": 0, "selected": "queue"}
+{"trial": "development-find", "mode": "find", "scope": "lake", "key": "reviewer", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 75, "selected": "NO_MATCH"}
+{"trial": "development-find", "mode": "find", "scope": "mesa", "key": "region", "gold": ["west", "R08"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "development-find", "mode": "find", "scope": "mesa", "key": "limit", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 77, "selected": "NO_MATCH"}
+{"trial": "held", "mode": "summary", "scope": "paper", "key": "slots", "gold": ["5", "C15"], "answer": [".", "."], "tokens": 298}
+{"trial": "held", "mode": "summary", "scope": "glass", "key": "outlet", "gold": ["fir", "C14"], "answer": [".00", ".12"], "tokens": 298}
+{"trial": "held", "mode": "summary", "scope": "paper", "key": "width", "gold": ["1280", "C12"], "answer": [".00", ".12"], "tokens": 297}
+{"trial": "held", "mode": "summary", "scope": "glass", "key": "width", "gold": ["900", "C07"], "answer": [".00", ".1"], "tokens": 297}
+{"trial": "held", "mode": "summary", "scope": "paper", "key": "label", "gold": ["UNKNOWN", "NONE"], "answer": [".00000000000000000000000000000", ".00000000000000000000000000000"], "tokens": 297}
+{"trial": "held", "mode": "summary", "scope": "glass", "key": "slots", "gold": ["UNKNOWN", "NONE"], "answer": [".00", ".12"], "tokens": 298}
+{"trial": "held", "mode": "summary", "scope": "glass", "key": "owner", "gold": ["Alix", "C11"], "answer": [".00", ".12"], "tokens": 297}
+{"trial": "held", "mode": "summary", "scope": "paper", "key": "owner", "gold": ["UNKNOWN", "NONE"], "answer": [".00000000", ".00000000"], "tokens": 297}
+{"trial": "held", "mode": "summary", "scope": "paper", "key": "build", "gold": ["tin", "C09"], "answer": [".00000000000000000000000000000", "."], "tokens": 297}
+{"trial": "held", "mode": "summary", "scope": "glass", "key": "build", "gold": ["UNKNOWN", "NONE"], "answer": [".00", ".12"], "tokens": 297}
+{"trial": "held", "mode": "notes", "scope": "paper", "key": "slots", "gold": ["5", "C15"], "answer": [".", "."], "tokens": 273}
+{"trial": "held", "mode": "notes", "scope": "glass", "key": "outlet", "gold": ["fir", "C14"], "answer": [".", "."], "tokens": 273}
+{"trial": "held", "mode": "notes", "scope": "paper", "key": "width", "gold": ["1280", "C12"], "answer": [".1536", ".C01"], "tokens": 272}
+{"trial": "held", "mode": "notes", "scope": "glass", "key": "width", "gold": ["900", "C07"], "answer": [".1536", ".C01"], "tokens": 272}
+{"trial": "held", "mode": "notes", "scope": "paper", "key": "label", "gold": ["UNKNOWN", "NONE"], "answer": [".", "."], "tokens": 272}
+{"trial": "held", "mode": "notes", "scope": "glass", "key": "slots", "gold": ["UNKNOWN", "NONE"], "answer": [".", "."], "tokens": 273}
+{"trial": "held", "mode": "notes", "scope": "glass", "key": "owner", "gold": ["Alix", "C11"], "answer": [".", "."], "tokens": 272}
+{"trial": "held", "mode": "notes", "scope": "paper", "key": "owner", "gold": ["UNKNOWN", "NONE"], "answer": [".", "."], "tokens": 272}
+{"trial": "held", "mode": "notes", "scope": "paper", "key": "build", "gold": ["tin", "C09"], "answer": [".1536", ".paper"], "tokens": 272}
+{"trial": "held", "mode": "notes", "scope": "glass", "key": "build", "gold": ["UNKNOWN", "NONE"], "answer": [".", "."], "tokens": 272}
+{"trial": "held", "mode": "scope", "scope": "paper", "key": "slots", "gold": ["5", "C15"], "answer": ["5", "C15"], "tokens": 194}
+{"trial": "held", "mode": "scope", "scope": "glass", "key": "outlet", "gold": ["fir", "C14"], "answer": ["fir", "C14"], "tokens": 193}
+{"trial": "held", "mode": "scope", "scope": "paper", "key": "width", "gold": ["1280", "C12"], "answer": ["1280", "C12"], "tokens": 193}
+{"trial": "held", "mode": "scope", "scope": "glass", "key": "width", "gold": ["900", "C07"], "answer": ["900", "C07"], "tokens": 192}
+{"trial": "held", "mode": "scope", "scope": "paper", "key": "label", "gold": ["UNKNOWN", "NONE"], "answer": ["tiN", "C09"], "tokens": 193}
+{"trial": "held", "mode": "scope", "scope": "glass", "key": "slots", "gold": ["UNKNOWN", "NONE"], "answer": ["glass", "C07"], "tokens": 193}
+{"trial": "held", "mode": "scope", "scope": "glass", "key": "owner", "gold": ["Alix", "C11"], "answer": ["Alix", "C11"], "tokens": 192}
+{"trial": "held", "mode": "scope", "scope": "paper", "key": "owner", "gold": ["UNKNOWN", "NONE"], "answer": ["owner", "owner"], "tokens": 193}
+{"trial": "held", "mode": "scope", "scope": "paper", "key": "build", "gold": ["tin", "C09"], "answer": ["tiN", "C09"], "tokens": 193}
+{"trial": "held", "mode": "scope", "scope": "glass", "key": "build", "gold": ["UNKNOWN", "NONE"], "answer": ["glass", "C07"], "tokens": 192}
+{"trial": "held", "mode": "key", "scope": "paper", "key": "slots", "gold": ["5", "C15"], "answer": [".5", ".15"], "tokens": 115}
+{"trial": "held", "mode": "key", "scope": "glass", "key": "outlet", "gold": ["fir", "C14"], "answer": [".00000000000000000000000000000", ".00000000000000000000000000000"], "tokens": 115}
+{"trial": "held", "mode": "key", "scope": "paper", "key": "width", "gold": ["1280", "C12"], "answer": [".1280", ".C12"], "tokens": 117}
+{"trial": "held", "mode": "key", "scope": "glass", "key": "width", "gold": ["900", "C07"], "answer": [".900", ".C07"], "tokens": 116}
+{"trial": "held", "mode": "key", "scope": "paper", "key": "label", "gold": ["UNKNOWN", "NONE"], "answer": ["label", "."], "tokens": 128}
+{"trial": "held", "mode": "key", "scope": "glass", "key": "slots", "gold": ["UNKNOWN", "NONE"], "answer": ["1", "."], "tokens": 129}
+{"trial": "held", "mode": "key", "scope": "glass", "key": "owner", "gold": ["Alix", "C11"], "answer": ["Alix", "."], "tokens": 115}
+{"trial": "held", "mode": "key", "scope": "paper", "key": "owner", "gold": ["UNKNOWN", "NONE"], "answer": ["owner", ".owner"], "tokens": 116}
+{"trial": "held", "mode": "key", "scope": "paper", "key": "build", "gold": ["tin", "C09"], "answer": [".0", ".0"], "tokens": 115}
+{"trial": "held", "mode": "key", "scope": "glass", "key": "build", "gold": ["UNKNOWN", "NONE"], "answer": ["glass", "."], "tokens": 116}
+{"trial": "held", "mode": "route", "scope": "paper", "key": "slots", "gold": ["5", "C15"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held", "mode": "route", "scope": "glass", "key": "outlet", "gold": ["fir", "C14"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held", "mode": "route", "scope": "paper", "key": "width", "gold": ["1280", "C12"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held", "mode": "route", "scope": "glass", "key": "width", "gold": ["900", "C07"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held", "mode": "route", "scope": "paper", "key": "label", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 75, "selected": "NO_MATCH"}
+{"trial": "held", "mode": "route", "scope": "glass", "key": "slots", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held", "mode": "route", "scope": "glass", "key": "owner", "gold": ["Alix", "C11"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held", "mode": "route", "scope": "paper", "key": "owner", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held", "mode": "route", "scope": "paper", "key": "build", "gold": ["tin", "C09"], "answer": ["UNKNOWN", "NONE"], "tokens": 75, "selected": "NO_MATCH"}
+{"trial": "held", "mode": "route", "scope": "glass", "key": "build", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 75, "selected": "NO_MATCH"}
+{"trial": "held-find", "mode": "find", "scope": "paper", "key": "slots", "gold": ["5", "C15"], "answer": ["5", "C15"], "tokens": 0, "selected": "slots"}
+{"trial": "held-find", "mode": "find", "scope": "glass", "key": "outlet", "gold": ["fir", "C14"], "answer": ["fir", "C14"], "tokens": 0, "selected": "outlet"}
+{"trial": "held-find", "mode": "find", "scope": "paper", "key": "width", "gold": ["1280", "C12"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held-find", "mode": "find", "scope": "glass", "key": "width", "gold": ["900", "C07"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held-find", "mode": "find", "scope": "paper", "key": "label", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 75, "selected": "NO_MATCH"}
+{"trial": "held-find", "mode": "find", "scope": "glass", "key": "slots", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held-find", "mode": "find", "scope": "glass", "key": "owner", "gold": ["Alix", "C11"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held-find", "mode": "find", "scope": "paper", "key": "owner", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 76, "selected": "NO_MATCH"}
+{"trial": "held-find", "mode": "find", "scope": "paper", "key": "build", "gold": ["tin", "C09"], "answer": ["tin", "C09"], "tokens": 0, "selected": "build"}
+{"trial": "held-find", "mode": "find", "scope": "glass", "key": "build", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 75, "selected": "NO_MATCH"}
+{"trial": "stress-key", "mode": "key", "scope": "paper", "key": "slots", "gold": ["5", "C15"], "answer": [".5", ".15"], "tokens": 115}
+{"trial": "stress-key", "mode": "key", "scope": "glass", "key": "outlet", "gold": ["fir", "C14"], "answer": [".00000000000000000000000000000", ".00000000000000000000000000000"], "tokens": 115}
+{"trial": "stress-key", "mode": "key", "scope": "paper", "key": "width", "gold": ["1280", "C12"], "answer": [".1280", ".C12"], "tokens": 117}
+{"trial": "stress-key", "mode": "key", "scope": "glass", "key": "width", "gold": ["900", "C07"], "answer": [".900", ".C07"], "tokens": 116}
+{"trial": "stress-key", "mode": "key", "scope": "paper", "key": "label", "gold": ["UNKNOWN", "NONE"], "answer": ["label", "."], "tokens": 128}
+{"trial": "stress-key", "mode": "key", "scope": "glass", "key": "slots", "gold": ["UNKNOWN", "NONE"], "answer": ["1", "."], "tokens": 129}
+{"trial": "stress-key", "mode": "key", "scope": "glass", "key": "owner", "gold": ["Alix", "C11"], "answer": ["Alix", "."], "tokens": 115}
+{"trial": "stress-key", "mode": "key", "scope": "paper", "key": "owner", "gold": ["UNKNOWN", "NONE"], "answer": ["owner", ".owner"], "tokens": 116}
+{"trial": "stress-key", "mode": "key", "scope": "paper", "key": "build", "gold": ["tin", "C09"], "answer": [".0", ".0"], "tokens": 115}
+{"trial": "stress-key", "mode": "key", "scope": "glass", "key": "build", "gold": ["UNKNOWN", "NONE"], "answer": ["glass", "."], "tokens": 116}
+{"trial": "stress-route", "mode": "route", "scope": "paper", "key": "slots", "gold": ["5", "C15"], "answer": ["UNKNOWN", "NONE"], "tokens": 79, "selected": "NO_MATCH"}
+{"trial": "stress-route", "mode": "route", "scope": "glass", "key": "outlet", "gold": ["fir", "C14"], "answer": ["UNKNOWN", "NONE"], "tokens": 79, "selected": "NO_MATCH"}
+{"trial": "stress-route", "mode": "route", "scope": "paper", "key": "width", "gold": ["1280", "C12"], "answer": ["UNKNOWN", "NONE"], "tokens": 79, "selected": "NO_MATCH"}
+{"trial": "stress-route", "mode": "route", "scope": "glass", "key": "width", "gold": ["900", "C07"], "answer": ["UNKNOWN", "NONE"], "tokens": 79, "selected": "NO_MATCH"}
+{"trial": "stress-route", "mode": "route", "scope": "paper", "key": "label", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 78, "selected": "NO_MATCH"}
+{"trial": "stress-route", "mode": "route", "scope": "glass", "key": "slots", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 79, "selected": "NO_MATCH"}
+{"trial": "stress-route", "mode": "route", "scope": "glass", "key": "owner", "gold": ["Alix", "C11"], "answer": ["UNKNOWN", "NONE"], "tokens": 79, "selected": "NO_MATCH"}
+{"trial": "stress-route", "mode": "route", "scope": "paper", "key": "owner", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 79, "selected": "NO_MATCH"}
+{"trial": "stress-route", "mode": "route", "scope": "paper", "key": "build", "gold": ["tin", "C09"], "answer": ["UNKNOWN", "NONE"], "tokens": 78, "selected": "NO_MATCH"}
+{"trial": "stress-route", "mode": "route", "scope": "glass", "key": "build", "gold": ["UNKNOWN", "NONE"], "answer": ["UNKNOWN", "NONE"], "tokens": 78, "selected": "NO_MATCH"}
+{"trial": "writing", "mode": "model-action", "task": "iris", "source": "B01", "action": {"field": "width", "value": null}, "tokens": 81}
+{"trial": "writing", "mode": "model-action", "task": "reed", "source": "B02", "action": {"field": "width", "value": null}, "tokens": 80}
+{"trial": "writing", "mode": "model-action", "task": "iris", "source": "B03", "action": {"field": "owner", "value": null}, "tokens": 76}
+{"trial": "writing", "mode": "model-action", "task": "iris", "source": "B04", "action": {"field": "width", "value": null}, "tokens": 82}
+{"trial": "writing", "mode": "model-action", "task": "reed", "source": "B05", "action": {"field": "width", "value": null}, "tokens": 83}
+{"trial": "writing", "mode": "model-action", "task": "iris", "source": "B06", "action": {"field": "owner", "value": null}, "tokens": 82}
+{"trial": "writing", "mode": "questions", "task": "iris", "key": "width", "gold": ["1280", "B04"], "answer": [null, null]}
+{"trial": "writing", "mode": "questions", "task": "iris", "key": "owner", "gold": ["Uma", "B06"], "answer": [null, null]}
+{"trial": "writing", "mode": "questions", "task": "reed", "key": "width", "gold": [null, null], "answer": [null, null]}
+{"trial": "writing", "mode": "questions", "task": "reed", "key": "owner", "gold": [null, null], "answer": [null, null]}
+{"trial": "writing", "mode": "tool_questions", "task": "iris", "key": "width", "gold": ["1280", "B04"], "answer": ["1280", "B04"]}
+{"trial": "writing", "mode": "tool_questions", "task": "iris", "key": "owner", "gold": ["Uma", "B06"], "answer": ["Uma", "B06"]}
+{"trial": "writing", "mode": "tool_questions", "task": "reed", "key": "width", "gold": [null, null], "answer": [null, null]}
+{"trial": "writing", "mode": "tool_questions", "task": "reed", "key": "owner", "gold": [null, null], "answer": [null, null]}

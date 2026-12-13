@@ -1,0 +1,7 @@
+[Unit]
+Description=Bring Richy Terminal forward for a question or completed work
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I %h/.local/share/richy/checkout/_tools/attention.py

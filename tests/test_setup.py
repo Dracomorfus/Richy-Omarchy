@@ -1,0 +1,208 @@
+"""Use a fresh clone, private home and simulated external programs for setup."""
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "_tools"))
+from _tools import setup as onboarding
+
+
+class Setup(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.repo = self.home / "Richy workspace"
+        self.repo.mkdir()
+        self.tools = self.repo / "_tools"
+        self.tools.mkdir()
+        self.settings = self.repo / ".git/richy-settings.json"
+        self.bin = self.home / "bin"
+        self.bin.mkdir()
+        self.env = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1"}
+        shutil.copy2(ROOT / "richy", self.repo)
+        for path in (ROOT / "_tools").iterdir():
+            if path.is_file():
+                shutil.copy2(path, self.tools)
+        self.git("init", "-q", "-b", "main")
+        self.git("remote", "add", "origin", "git@github.com:demo/Richy.git")
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True)
+
+    def cli(self, *args, ok=True):
+        p = subprocess.run(["./richy", "setup", *args], cwd=self.repo, env=self.env,
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=10, check=False)
+        self.assertEqual(p.returncode == 0, ok, p.stderr + p.stdout)
+        return p.stdout if ok else p.stderr + p.stdout
+
+    def shim(self, name, body="exit 0"):
+        file = self.bin / name
+        file.write_text("#!/bin/sh\n" + body + "\n")
+        file.chmod(0o700)
+
+    def test_default_and_check_stay_local(self):
+        self.shim("gh", 'touch "$HOME/gh-called"')
+        result = json.loads(self.cli("--check"))
+        self.assertEqual(result["tracker"], "none")
+        self.assertFalse(result["langfuse"])
+        self.assertFalse(self.settings.exists())
+        self.cli("--non-interactive")
+        self.assertEqual(self.settings.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(json.loads(self.cli("--verify"))["verified"], {})
+        self.assertFalse((self.home / "gh-called").exists())
+        self.assertEqual(self.cli("--first-run"), "")
+
+    def test_first_run_prompts_once_and_reuses_github_choice(self):
+        self.shim("gh")
+        with patch.object(onboarding, "ROOT", self.repo), patch.object(onboarding, "offer_login"), \
+                patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
+                patch.object(sys, "argv", ["setup", "--first-run"]), \
+                patch.object(onboarding.os, "umask"), patch.object(onboarding, "doctor", return_value=0), \
+                patch("builtins.input", side_effect=["github", "y", "n", "0", "n", "n", "n", "n"]) as ask:
+            self.assertEqual(onboarding.main(), 0)
+            self.assertIn("Langfuse", ask.call_args_list[4].args[0])
+            saved = self.settings.read_bytes()
+            self.assertEqual(json.loads(saved)["repository"], "demo/Richy")
+            self.assertEqual(onboarding.main(), 0)
+            self.assertEqual(ask.call_count, 8)
+            with patch.object(sys, "argv", ["setup"]):
+                ask.side_effect = ["", "", "", "", "", "", "", "n"]
+                self.assertEqual(onboarding.main(), 0)
+                self.assertEqual(self.settings.read_bytes(), saved)
+
+    def test_github_setup_is_repeatable_and_pins_origin(self):
+        self.shim("gh", """case "$*" in
+          *"GET repos/demo/Richy") echo '{"full_name":"demo/Richy","archived":false,"has_issues":true}' ;;
+          *"GET user") echo '{"id":24}' ;;
+          *) exit 1 ;;
+        esac""")
+        self.cli("--non-interactive", "--tracker", "github")
+        first = self.settings.read_bytes()
+        self.cli("--non-interactive", "--langfuse", "off")
+        self.assertEqual(self.settings.read_bytes(), first)
+        self.assertEqual(json.loads(self.cli("--verify"))["verified"], {"github": True})
+        self.git("remote", "set-url", "origin", "https://github.com/different/project")
+        self.assertIn("Origin changed", self.cli("--check", ok=False))
+        self.assertIn("origin changed", self.cli("--non-interactive", ok=False))
+        self.assertEqual(self.settings.read_bytes(), first)
+        self.cli("--non-interactive", "--tracker", "none")
+        self.assertNotIn("repository", json.loads(self.settings.read_text()))
+
+    def test_distribution_is_for_installation_only(self):
+        self.shim("gh", 'touch "$HOME/gh-called"')
+        for remote in ("https://github.com/Dracomorfus/Richy-Omarchy.git",
+                       "git@github.com:dracomorfus/richy-omarchy",
+                       "ssh://git@github.com/Dracomorfus/Richy-Omarchy.git/"):
+            self.git("remote", "set-url", "origin", remote)
+            self.cli("--non-interactive", "--tracker", "none")
+            before = self.settings.read_bytes()
+            error = self.cli("--non-interactive", "--tracker", "github", ok=False)
+            self.assertIn("your own", error)
+            self.assertFalse((self.home / "gh-called").exists())
+            self.assertEqual(self.settings.read_bytes(), before)
+        self.git("remote", "set-url", "origin", "https://github.com/demo/Richy-Omarchy.git")
+        self.cli("--non-interactive", "--tracker", "github")
+        self.assertEqual(json.loads(self.settings.read_text())["repository"], "demo/Richy-Omarchy")
+
+    def test_public_wizard_can_fall_back_to_local(self):
+        self.git("remote", "set-url", "origin", "https://github.com/Dracomorfus/Richy-Omarchy.git")
+        with patch.object(onboarding, "ROOT", self.repo), patch.object(onboarding, "offer_login") as login, \
+                patch.object(sys, "stdin"), patch.object(sys, "stdout"), patch.object(sys, "argv", ["setup"]), \
+                patch.object(onboarding.os, "umask"), patch.object(onboarding, "doctor", return_value=0), \
+                patch("builtins.input", side_effect=["github", "", "n", "n", "n"]):
+            self.assertEqual(onboarding.main(), 0)
+            self.assertEqual(json.loads(self.settings.read_text()), {"tracker": "none", "langfuse": False})
+            self.assertEqual([call.args[0] for call in login.call_args_list], ["codex"])
+
+    def test_doctor_reports_missing_search_tool(self):
+        with patch.object(onboarding.shutil, "which", side_effect=lambda cmd: None if cmd == "fd" else cmd), \
+                patch("builtins.print") as output:
+            self.assertEqual(onboarding.doctor({"tracker": "none", "langfuse": False}, False), 1)
+            self.assertIn("fd", json.loads(output.call_args.args[0])["problems"][0])
+
+    def test_rejects_untrusted_origin_without_printing_it(self):
+        self.shim("gh")
+        for remote in ("https://private-value@github.com/demo/Richy", "https://github.com.fake/demo/Richy",
+                       "ssh://git@github.com/demo/..", "https://github.com/a/b/c"):
+            self.git("remote", "set-url", "origin", remote)
+            failure = self.cli("--non-interactive", "--tracker", "github", ok=False)
+            self.assertNotIn("private-value", failure)
+            self.assertFalse(self.settings.exists())
+
+    def test_failed_sign_in_is_not_a_success(self):
+        self.shim("gh", 'echo "private diagnostic" >&2; exit 1')
+        self.cli("--non-interactive", "--tracker", "github")
+        error = self.cli("--verify", ok=False)
+        self.assertNotIn("private diagnostic", error)
+        self.assertEqual(json.loads(error)["verified"], {"github": False})
+
+    def test_explicit_board_capacity_and_auto_filing_persist_and_can_be_disabled(self):
+        self.shim("gh", """case "$*" in
+          *"GET repos/demo/Richy") echo '{"full_name":"demo/Richy","private":true,"archived":false,"has_issues":true}' ;;
+          *"GET user") echo '{"id":24}' ;;
+          *"POST graphql"*) echo '{"data":{"repository":{"nameWithOwner":"demo/Richy","isPrivate":true,
+            "hasIssuesEnabled":true,"projectsV2":{"nodes":[{"url":"https://github.com/users/demo/projects/2",
+            "number":2,"id":"P","closed":false,"public":false,"viewerCanUpdate":true,"field":{"id":"F",
+            "options":[{"id":"1","name":"Todo"},{"id":"2","name":"In Progress"},{"id":"3","name":"Done"}]}}]}}}}' ;;
+          *) exit 1 ;;
+        esac""")
+        self.cli("--non-interactive", "--tracker", "github", "--project", "2", "--slots", "4", "--auto-file", "on")
+        self.cli("--non-interactive", "--langfuse", "off")
+        data = json.loads(self.cli("--verify"))
+        self.assertEqual(data["verified"], {"github": True, "project": True})
+        self.assertEqual((data["project"], data["slots"], data["auto_file"]), (2, 4, True))
+        self.cli("--non-interactive", "--project", "7", ok=False)
+        self.assertEqual(json.loads(self.settings.read_text())["project"], 2)
+        self.cli("--non-interactive", "--project", "0", "--slots", "0", "--auto-file", "off")
+        self.assertEqual(json.loads(self.settings.read_text()),
+                         {"tracker": "github", "repository": "demo/Richy", "langfuse": False})
+
+    def test_invalid_or_missing_credentials_leave_preferences_intact(self):
+        self.cli("--non-interactive")
+        saved = self.settings.read_bytes()
+        self.cli("--non-interactive", "--langfuse", "on", ok=False)
+        env = self.home / ".local/share/richy/langfuse.env"
+        env.parent.mkdir(parents=True)
+        env.write_text("private-value")
+        env.chmod(0o644)
+        result = self.cli("--non-interactive", "--langfuse", "on", ok=False)
+        self.assertNotIn("private-value", result)
+        self.assertEqual(self.settings.read_bytes(), saved)
+        self.assertEqual(env.read_text(), "private-value")
+
+    def test_interactive_key_storage_is_private_and_exclusive(self):
+        env = self.home / ".local/share/richy/langfuse.env"
+        with patch.object(onboarding, "ENV", env), patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
+                patch("builtins.input", return_value="https://cloud.langfuse.com"), \
+                patch.object(onboarding.getpass, "getpass", side_effect=["a", "b", "c", "d"]):
+            onboarding.create_credentials()
+            self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(FileExistsError):
+                onboarding.create_credentials()
+            self.assertIn("LANGFUSE_SECRET_KEY=b\n", env.read_text())
+
+    def test_optional_installs_use_native_validator_and_protect_existing_files(self):
+        for command in onboarding.install_desktop.REQUIRED:
+            if command != "desktop-file-validate":
+                self.shim(command, 'echo "$0 $*" >> "$HOME/commands"')
+        self.shim("npm", 'echo "$0 $*" >> "$HOME/commands"')
+        self.cli("--non-interactive", "--desktop", "--social")
+        link = self.home / ".local/share/richy/checkout"
+        self.assertEqual(link.resolve(), self.repo)
+        self.assertTrue((link / "_tools/terminal").is_file())
+        desktop = self.home / ".local/share/applications/richy-terminal.desktop"
+        self.assertIn(str(link), desktop.read_text())
+        log = (self.home / "commands").read_text()
+        self.assertIn("npm ci --ignore-scripts", log)
+        self.assertIn("systemctl --user enable --now richy-attention.path", log)
+        self.cli("--non-interactive", "--desktop")
+        desktop.write_text("unrelated launcher\n")
+        self.assertIn("Keeping existing", self.cli("--non-interactive", "--desktop", ok=False))
+        self.assertEqual(desktop.read_text(), "unrelated launcher\n")
