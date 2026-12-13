@@ -258,7 +258,7 @@ def configure(root, args, ask=None):
         check_conflicts(old, new, bindings())
     install_base = args.desktop or (changing and any(new[k] for k in (*LABELS, "autostart")))
     if install_base:
-        install_desktop.plan(root)
+        install_desktop.plan(root, getattr(args, "client", "codex"))
     if args.desktop_plan:
         print(json.dumps({"desktop": install_base, "voice_install": args.voice,
                           "config_change": before != after,
@@ -267,7 +267,7 @@ def configure(root, args, ask=None):
     if args.voice:
         voice_setup.install()
     if install_base:
-        install_desktop.install(root)
+        install_desktop.install(root, getattr(args, "client", "codex"))
     if not changing and args.global_command is None:
         return
     made_link = removed_link = wrote_config = False

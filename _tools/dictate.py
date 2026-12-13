@@ -69,7 +69,7 @@ def main():
     draft = listen()
     if draft:
         foreground = subprocess.check_output([*mux, "display-message", "-p", "-t", pane, "#{pane_current_command}"], text=True).strip()
-        if foreground != "codex":
+        if foreground not in ("codex", "claude", "opencode"):
             raise RuntimeError("Open the Richy chat before inserting a draft.")
         buffer = f"speech-{os.getpid()}"
         subprocess.run([*mux, "load-buffer", "-b", buffer, "-"], input=draft.encode(), check=True)

@@ -65,19 +65,19 @@ class Setup(unittest.TestCase):
                 patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
                 patch.object(sys, "argv", ["setup", "--first-run"]), \
                 patch.object(onboarding.os, "umask"), patch.object(onboarding, "doctor", return_value=0), \
-                patch("builtins.input", side_effect=["github", "y", "n", "0", "n", "n", "", "n", "n", "n", "n", "n"]) as ask:
+                patch("builtins.input", side_effect=["", "n", "", "github", "y", "n", "0", "n", "n", "n", "n", "n", "n", "n"]) as ask:
             self.assertEqual(onboarding.main(), 0)
-            self.assertIn("Langfuse", ask.call_args_list[4].args[0])
+            self.assertIn("Langfuse", ask.call_args_list[7].args[0])
             saved = self.settings.read_bytes()
             self.assertEqual(json.loads(saved)["repository"], "demo/Richy")
             self.assertEqual(onboarding.main(), 0)
-            self.assertEqual(ask.call_count, 12)
-            self.assertIn("Model ID", ask.call_args_list[6].args[0])
+            self.assertEqual(ask.call_count, 14)
+            self.assertIn("Model ID", ask.call_args_list[2].args[0])
             self.assertIn("automatic updates", ask.call_args_list[-1].args[0])
             self.assertIn("Android", ask.call_args_list[-3].args[0])
             self.assertIn("Google Drive", ask.call_args_list[-2].args[0])
             with patch.object(sys, "argv", ["setup"]):
-                ask.side_effect = ["", "", "", "", "", "", "", "", "n", "n", "n", "n"]
+                ask.side_effect = ["", "n", "", "", "", "", "", "", "", "", "n", "n", "n", "n"]
                 self.assertEqual(onboarding.main(), 0)
                 self.assertEqual(self.settings.read_bytes(), saved)
 
@@ -120,7 +120,7 @@ class Setup(unittest.TestCase):
         with patch.object(onboarding, "ROOT", self.repo), patch.object(onboarding, "offer_login") as login, \
                 patch.object(sys, "stdin"), patch.object(sys, "stdout"), patch.object(sys, "argv", ["setup"]), \
                 patch.object(onboarding.os, "umask"), patch.object(onboarding, "doctor", return_value=0), \
-                patch("builtins.input", side_effect=["github", "", "n", "n", "", "n", "n", "n", "n"]):
+                patch("builtins.input", side_effect=["", "n", "", "github", "", "n", "n", "n", "n", "n", "n"]):
             self.assertEqual(onboarding.main(), 0)
             self.assertEqual(json.loads(self.settings.read_text()), {"tracker": "none", "langfuse": False})
             self.assertEqual([call.args[0] for call in login.call_args_list], ["codex"])
@@ -310,8 +310,8 @@ esac""")
                 patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
                 patch.object(sys, "argv", ["setup"]), patch.object(onboarding.os, "umask"), \
                 patch.object(onboarding, "doctor", return_value=0), patch.dict("os.environ", self.env, clear=True), \
-                patch("builtins.input", side_effect=["none", "n", "y", "y", "y", "y", "", "n",
-                                                    "super+alt+y", "super+alt+r", "n", "", "n", "n", "n", "n"]), \
+                patch("builtins.input", side_effect=["", "n", "", "none", "n", "y", "y", "y", "y", "", "n",
+                                                    "super+alt+y", "super+alt+r", "n", "n", "n", "n", "n"]), \
                 patch.object(onboarding.desktop_options, "reload_config"), \
                 patch.object(onboarding.desktop_options.voice_setup, "install") as voice:
             self.assertEqual(onboarding.main(), 0)

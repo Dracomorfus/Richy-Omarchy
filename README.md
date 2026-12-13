@@ -1,6 +1,6 @@
 # Richy for Omarchy
 
-**A Codex workspace for Omarchy that remembers where each chat left off.** Ask Richy to find a file, display a chart, coordinate a code change or test an app on Windows, Android or mobile Chromium.
+**An Omarchy workspace for Codex, Claude Code and OpenCode.** Ask Richy to find a file, display a chart, coordinate a code change or test an app on Windows, Android or mobile Chromium.
 
 **[Explore features and shortcuts](FEATURES.md)** · [See all seven skills](FEATURES.md#the-seven-skills) · [Review deployment priorities](FEATURES.md#deployment-priorities)
 
@@ -8,7 +8,7 @@
 
 | Available after local setup | Optional integrations |
 | --- | --- |
-| Per-chat checkpoints, sourced task memory and local regression checks | Codex chat, login on workspace 1, a shared drop-down, configurable shortcuts and local F8 dictation |
+| Per-chat checkpoints, sourced task memory and local regression checks | ChatGPT through Codex, Claude Code, OpenCode or Grok through xAI, login on workspace 1, a shared drop-down, configurable shortcuts and local F8 dictation |
 | Seven project skills for desktop tasks, navigation, testing and development | Native file previews, interactive reports, background browsing and public social searches |
 | Test results, run comparisons and recurring failure reports | Git worktrees for shared workers, GitHub Issues and Projects, Linear and Langfuse |
 | Hardware sizing for virtual machines | Guided provisioning, encrypted backups and on-demand Google Drive or private GitHub sync |
@@ -18,7 +18,7 @@
 
 ## Get started
 
-[First-time setup](#first-time-setup) · [Model selection](#choose-a-model) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Backup and sync](#backups-and-workspace-sync) · [VM provisioning](#guided-vm-provisioning) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Test by use](#test-by-use) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
+[First-time setup](#first-time-setup) · [Clients and integrations](INTEGRATIONS.md) · [Model selection](#choose-a-model) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Backup and sync](#backups-and-workspace-sync) · [VM provisioning](#guided-vm-provisioning) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Test by use](#test-by-use) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
 
 | If you want to… | Start here |
 | --- | --- |
@@ -30,12 +30,12 @@
 
 ## First-time setup
 
-Use a terminal in [Omarchy](https://omarchy.org/). Steps 1–3 verify a local installation without signing in or installing a VM. Step 4 starts AI chat with your own Codex access. You can add GitHub, Langfuse, voice input, social tools, Android, mobile web or Windows later.
+Use a terminal in [Omarchy](https://omarchy.org/). Steps 1–3 verify a local installation without signing in or installing a VM. Step 4 starts chat with the client you choose. You can add GitHub, Langfuse, voice input, social tools, Android, mobile web or Windows later.
 
 ### 1. Install the tools
 
 ```bash
-omarchy pkg add git python openai-codex tmux desktop-file-utils fd gnupg
+omarchy pkg add git python tmux desktop-file-utils fd gnupg
 ```
 
 Richy uses Python 3.11 or newer. The checks use `desktop-file-validate` and `fd`. The launcher uses `tmux` to keep your chat open when you detach.
@@ -51,7 +51,11 @@ git clone https://github.com/Dracomorfus/Richy-Omarchy.git
 cd Richy-Omarchy
 ```
 
-Run the following commands from inside the checkout. Review the source before accepting a Codex trust prompt.
+Run the following commands from inside the checkout. Review the source before accepting a client trust prompt.
+
+**For guided setup**, run `./richy setup` now. Select Codex, Claude Code, OpenCode or Grok. Review the missing development tools before approving installation. Choose `none` for local work. Then skip the first command in step 3. The [client and account guide](INTEGRATIONS.md) covers provider sign-in, worker permissions and optional browser logins.
+
+**For a preview**, run `./richy setup --dev --check --provider opencode`. An exit code of 1 lists missing dependencies. Use `./richy setup --dev --provider opencode` to review and install them. This installation command leaves your saved provider alone.
 
 ### 3. Run the local checks
 
@@ -75,11 +79,13 @@ Offline checks use fixtures. They don't publish traces or issues, open browser w
 ### 4. Start Richy Terminal
 
 ```bash
-codex login status || codex login
+# Skip connect if you already signed in during guided setup.
+# Replace codex with claude, opencode or grok as needed.
+./richy integrations connect codex
 ./_tools/terminal
 ```
 
-Complete sign-in with your own account. Enter device codes only on the provider's sign-in page. The launcher runs Codex in a workspace-write sandbox with on-request approvals and uses your [saved model choice](#choose-a-model) and configured reviewer. A new chat should list the skills, report readiness and wait for a task.
+Complete sign-in with your own account. Enter device codes only on the provider's sign-in page. When you choose Codex, the launcher runs it in a workspace-write sandbox with on-request approvals and uses your [saved model choice](#choose-a-model) and configured reviewer. A new chat should list the skills, report readiness and wait for a task.
 
 Try this first.
 
@@ -89,18 +95,16 @@ Review **Recovering this Richy chat** under `/hooks` in Codex to enable the [pro
 
 ## Choose a model
 
-In `./richy setup`, select a model by number from Codex's local list or type an ID your account supports. If there is no cached list yet, use the model ID or sign in to Codex and run setup again. Press Enter to preserve the current choice. Type `default` to follow Codex's own settings.
+Run `./richy integrations` to see the saved provider and model. Use `./richy setup` to choose a different client, or use one of the following commands. Each choice applies to new chats and workers across reboots. Linked worktrees share the preference. End an existing chat before starting a new one to see the change.
 
-For scripted setup, replace `MODEL_ID` before running the first command.
+| Client | Example selection |
+| --- | --- |
+| ChatGPT through Codex | `./richy integrations use codex default` |
+| Claude Code | `./richy integrations use claude sonnet` |
+| OpenCode | `./richy integrations use opencode PROVIDER/MODEL` |
+| Grok through OpenCode | `./richy integrations use grok xai/grok-MODEL_ID` |
 
-```bash
-./richy setup --non-interactive --model MODEL_ID
-./richy setup --check
-```
-
-The `model` field shows the saved choice. New Richy chats and coding workers use it across launches and reboots. Linked Git worktrees share the preference. Reattaching to tmux keeps the current conversation. End the chat and start a fresh one to try the new model, then check `/model` inside Codex. This preference leaves unrelated Codex projects, the approval reviewer and sandbox settings alone.
-
-To remove the override, run `./richy setup --non-interactive --model default`. If a model is unavailable after changing accounts or restoring a backup, select another ID or reset it from an ordinary terminal. The installer validates the format. Access depends on the account.
+Replace the OpenCode and Grok examples with exact IDs from `./richy integrations models`. For Grok choose an ID beginning with `xai/grok-`. For scripted Codex setup, `./richy setup --non-interactive --model MODEL_ID` sets an override for the current client. Use `default` to reset it for clients with a default model. [Check client support and limitations](INTEGRATIONS.md#choose-a-model) before running workers.
 
 ## Your own repository
 
@@ -148,6 +152,8 @@ gh repo view --json nameWithOwner,visibility,hasIssuesEnabled
 Confirm `origin` points to your copy for both fetch and push. Look for a commit hash, `PRIVATE` and Issues enabled. For an HTTPS clone where Git cannot reuse your GitHub CLI sign-in, run `git config --local credential.https://github.com.helper '!gh auth git-credential'` and repeat the checks. Set your own Git author name and email before starting workers.
 
 ## Connect services
+
+Run `./richy integrations connect github`, `./richy integrations connect langfuse` or `./richy integrations connect instagram` to handle one account. Use `./richy integrations verify github` to check access. Browser accounts require a manual check. See [all account routes](INTEGRATIONS.md#connect-services).
 
 Run `./richy setup` in a terminal whenever you want to change your choices. Press Enter to keep the displayed default. For local use choose `none` and skip any extras you don't need. The wizard also runs if you launch Richy before completing setup.
 
@@ -336,7 +342,7 @@ The [workspace map](CONTEXT.md) routes each task. [AGENTS.md](AGENTS.md) explain
 
 ### Resume a task
 
-`./richy status` shows the latest **workspace** checkpoint. `./richy resume` inside Codex retrieves only the **current chat's** checkpoint and sourced facts. A new chat starts unbound. See the [resume contract](01_resume/CONTEXT.md), [task memory](memory/CONTEXT.md) and [recovery test](tests/evals/README.md).
+`./richy status` shows the latest **workspace** checkpoint. `./richy resume` inside a Richy chat retrieves only the **current chat's** checkpoint and sourced facts. A new chat starts unbound. See the [resume contract](01_resume/CONTEXT.md), [task memory](memory/CONTEXT.md) and [recovery test](tests/evals/README.md).
 
 ### Track improvements
 
@@ -382,7 +388,7 @@ Marketplace covers the Chicago area. Use `--refresh` to relearn a public operati
 
 Follow [First-time setup](#first-time-setup) on each desktop. If you already have a private workspace, clone it instead of creating another copy. Review the recovery hook and connect your own services on that machine. Local setup uses a fresh history of test runs, handoffs and task facts.
 
-Connection choices live inside the Git directory and are shared by linked worktrees. The [ignore rules](.gitignore) exclude local memory, checkpoints, reports and runtime data. GitHub and Codex sign-ins, browser profiles and Langfuse credentials are managed separately. Review staged files before pushing. Keep private work and credentials out of public issues.
+Connection choices live inside the Git directory and are shared by linked worktrees. The [ignore rules](.gitignore) exclude local memory, checkpoints, reports and runtime data. GitHub and model provider sign-ins, browser profiles and Langfuse credentials are managed separately. Review staged files before pushing. Keep private work and credentials out of public issues.
 
 ## Update Richy
 

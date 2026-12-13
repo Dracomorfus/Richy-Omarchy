@@ -42,6 +42,29 @@ def settings_file(repo):
     return Path(result.stdout.strip()) / "richy-settings.json"
 
 
+PROVIDERS = ("codex", "claude", "opencode", "grok")
+
+
+def client(provider):
+    if provider not in PROVIDERS:
+        raise ValueError("Choose codex, claude, opencode or grok.")
+    return "opencode" if provider == "grok" else provider
+
+
+def set_provider(settings, provider, model=None):
+    previous = settings.get("provider", "codex")
+    client(provider)
+    if provider == "codex":
+        settings.pop("provider", None)
+    else:
+        settings["provider"] = provider
+    if previous != provider or model == "default":
+        settings.pop("model", None)
+    if model and model != "default":
+        settings["model"] = model_id(model)
+    validate(settings)
+
+
 def model_id(value):
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/+-]{0,127}", value):
         raise ValueError("Enter a model ID without spaces or flags, or use default.")
@@ -55,8 +78,14 @@ def validate(data):
     if data["tracker"] == "github" and (not isinstance(data.get("repository"), str) or not re.fullmatch(
             r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", data["repository"])):
         raise ValueError("Missing GitHub repository. Run ./richy setup.")
+    provider = data.get("provider", "codex")
+    binary = client(provider)
     if "model" in data:
-        model_id(data["model"])
+        model = model_id(data["model"])
+        if binary == "opencode" and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9][A-Za-z0-9._:/+-]*", model):
+            raise ValueError("Use provider/model from opencode models.")
+    if provider == "grok" and not data.get("model", "").startswith("xai/grok-"):
+        raise ValueError("Choose an explicit xai/grok-... ID from opencode models for Grok.")
     for key in ("project", "slots"):
         if key in data and (type(data[key]) is not int or data[key] < 1):
             raise ValueError(f"Invalid {key} in Richy settings.")

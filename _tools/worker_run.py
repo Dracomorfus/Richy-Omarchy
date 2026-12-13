@@ -9,6 +9,7 @@ import subprocess
 import threading
 
 import connections
+import harness
 
 
 def _git(repo, *args, input=None):
@@ -128,12 +129,9 @@ def _interrupt_on_termination():
 
 def _execute(tree, prompt):
     lock_fd = os.environ.get("RICHY_WORKER_LOCK_FD")
-    args = ["codex", "--ask-for-approval", "never", "exec", "--sandbox", "workspace-write", "--ephemeral", "-"]
-    model = connections.read(tree).get("model")
-    if model:
-        args[1:1] = ["--model", model]
+    args = harness.command(connections.read(tree), worker=True)
     with _interrupt_on_termination():
-        proc = subprocess.Popen(args, cwd=tree, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+        proc = subprocess.Popen(args, cwd=tree, env=harness.environment(args[0]), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True,
                                 pass_fds=(int(lock_fd),) if lock_fd else ())
         try:
@@ -155,7 +153,7 @@ def _execute(tree, prompt):
             proc.wait()
             raise
     if proc.returncode != 0:
-        raise RuntimeError(f"Codex exited with status {proc.returncode}; inspect preserved worktree {tree}")
+        raise RuntimeError(f"{args[0]} exited with status {proc.returncode}; inspect preserved worktree {tree}")
 
 
 def run(repo: Path, job: dict, task: str) -> str:

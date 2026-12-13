@@ -1,0 +1,70 @@
+# Connect a client or account
+
+Richy lets each Git clone choose a chat client and model. The same choice applies to the next coding worker and to linked worktrees. A running tmux session keeps its current client. Detach and reattach to continue working, or exit the chat and run `./_tools/terminal` for a fresh one.
+
+## First installation
+
+On Omarchy, start with Git and Python 3.11 or newer. In the clone run `./richy setup`. Choose a provider first. Review the missing packages and libraries, then decide whether to install them. Sign-in, issue comments, tracing, desktop changes and VM downloads are separate choices. You can decline installation and come back later.
+
+| Command | Effect |
+| --- | --- |
+| `./richy setup --check` | Inspect local settings, missing desktop commands and the development plan without connecting. |
+| `./richy setup --dev --check --provider claude` | Print the Claude development plan. Exit 1 means missing dependencies. |
+| `./richy setup --dev --provider opencode` | Review and install missing dependencies. This leaves saved account and model preferences alone. |
+| `./richy setup --dev --non-interactive` | Install the saved client's development environment without a Richy confirmation. Package manager prompts may still apply. |
+| `./richy integrations` | Display client availability and local service choices. This performs no network checks. |
+| `./richy integrations connect NAME` | Open the service's sign-in flow in a terminal or browser. |
+| `./richy integrations verify NAME` | Check one account or model catalog without sending a model prompt. |
+| `./richy setup --verify` | Check the configured tracker, linked project and Langfuse connection. |
+
+The development plan checks the selected CLI, Git, SSH, GnuPG, Python, compiler and build tools, terminal and search tools, GitHub CLI, uv, the system Node.js 22.13+ runtime, npm and a Chromium browser. It checks the direct dependencies against both npm locks and the pinned Langfuse SDK in the local environment. Installation uses `omarchy pkg add`, `npm ci --ignore-scripts` for missing or mismatched module trees and uv for the SDK. Recheck after installing. Installing the SDK alone sends no metrics. The optional Google Chrome and KVM indicators are separate from development readiness. Voice, Windows, Android images and browser profiles have their own setup steps. On another distribution install the listed equivalents manually.
+
+## Choose a model
+
+Use an account you control. Complete registration, authentication, billing and consent in the provider's interface. Never paste keys into a Richy chat, a model ID, a tracked file or an issue. A provider can receive prompts, code and tool results and may charge for usage. Only use trusted workspaces, clients and provider configurations.
+
+| Selection | How it runs | Compatibility |
+| --- | --- | --- |
+| `codex` | ChatGPT or API sign-in through Codex CLI. Native interactive chat and isolated Codex workers. | Default for existing clones. Keeps workspace-write, on-request interactive approvals and the optional Codex recovery hook. |
+| `claude` | Native Claude Code with `claude auth login`, an alias such as `sonnet` or a supported model ID. | Interactive default permissions. Workers use print mode with file read, search and edit tools only. Have the coordinator run shell tests. |
+| `opencode` | OpenCode 2.5+ within 2.x. Interactive `mini` and worker `run` both use standalone mode. | Use `provider/model` from the connected catalog. Older 1.x releases lack the tested launch contract. Provider tools, context size and permissions vary. |
+| `grok` | xAI through OpenCode with an explicit `xai/grok-…` model. | Requires an xAI connection with access to the selected model. A browser login does not establish API access. |
+
+Choose **one** route. For Claude Code, for example, run the following.
+
+```bash
+./richy integrations connect claude
+./richy integrations use claude sonnet
+./richy integrations verify claude
+./_tools/terminal
+```
+
+For OpenCode, run `./richy integrations connect opencode` and choose a provider. For Grok, use `./richy integrations connect grok`. List available IDs with `./richy integrations models`. Paste the exact ID into the setup prompt or replace the example below.
+
+```bash
+./richy integrations use opencode PROVIDER/MODEL
+./richy integrations verify opencode
+./_tools/terminal
+```
+
+OpenCode can route other model families through its [supported providers and custom endpoints](https://opencode.ai/docs/providers/). Configure those in OpenCode's own user profile. Choose models with tool calling and file editing for worker tasks. OpenCode verification checks catalog membership and a matching credential source. Exit 2 means verification needs manual follow-up, including for local or free endpoints. A listed model or stored credential cannot prove inference access. Try a small prompt in the new chat before assigning work.
+
+Use `./richy integrations use codex default` to return to Codex and clear the override. For scripts use `./richy setup --non-interactive --provider claude --model sonnet`. Changing provider drops the previous model unless you specify a new ID. Settings go in the shared Git directory. No client credentials are copied into preferences.
+
+### What carries over
+
+- Every launcher passes the same startup instructions. Richy commands, project skills on disk, checkpoint files, claims, worktree checks and regressions remain available. In clients without automatic skill discovery, ask the agent to read the relevant `SKILL.md` under `.agents/skills`.
+- Use `./richy resume` inside the same chat. Native session identifiers take precedence over a per-launch fallback. If a client omits its identifier, start a fresh launcher per chat. Cross-client conversation history, Codex Apps, hooks and plug-ins do not migrate. Linear still requires Codex Apps.
+- Claude and OpenCode use their own permission systems and may retain local history. OpenCode runs with its configured rules and can execute shell commands. Review them before running workers. A Git worktree and a post-run path check cannot sandbox a process. Richy adds no blanket approval flags. Claims, branch validation and rejected out-of-scope changes still apply.
+- Tested with Omarchy OpenCode 2.5.1 and Claude Code 2.1.346 using local provider fixtures. Commercial model access, quotas, external MCP permissions and login flows depend on the account. See the [OpenCode CLI](https://opencode.ai/docs/cli/) and [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
+
+## Connect services
+
+| Name | How to finish |
+| --- | --- |
+| `github` | Use the GitHub CLI web flow. Select your own repository in `./richy setup` to opt into Issues or Projects. Account login alone enables no comments or automatic filing. |
+| `langfuse` | Supply the project HTTPS origin and hidden API keys. Richy verifies the project before offering to enable sanitized regression metrics. An existing owner-only credential file is reused. |
+| `linear` | Connect Linear in Codex Apps. Check with `./richy integrations verify linear` and choose it in setup if needed. |
+| `instagram`, `reddit`, `marketplace` | Opens the provider in your default browser. Complete sign-in and human verification there. Check the account manually. Richy does not copy cookies. Public search tools use separate sessions. For saved Instagram content use a signed-in browser integration. For the separate Reddit profile see the [browser guide](_tools/marketplace/CONTEXT.md). |
+
+For example, `./richy integrations connect instagram` opens Instagram and `./richy integrations verify github` checks the GitHub account. Review [service setup](README.md#connect-services) before enabling external reports.

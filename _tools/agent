@@ -10,9 +10,4 @@ if [[ -t 0 && -t 1 ]]; then
   fi
   ./richy setup --first-run || echo 'Setup incomplete. You can retry with ./richy setup.'
 fi
-model=$(./richy setup --print-model)
-args=()
-if [[ -n $model ]]; then
-  args+=(--model "$model")
-fi
-exec codex "${args[@]}" --sandbox workspace-write --ask-for-approval on-request 'Start Richy. Read AGENTS.md and 01_resume/CONTEXT.md. Recover only this chat using ./richy resume and list the project skills using ./richy skills. Briefly report readiness, then wait for my request. Leave the workspace as you found it during this startup check.'
+exec /usr/bin/python3 -B _tools/harness.py

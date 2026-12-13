@@ -46,6 +46,33 @@ class WorkerRunTests(unittest.TestCase):
         shim.write_text("#!/bin/sh\nset -eu\n" + script + "\n")
         shim.chmod(0o700)
 
+
+    def alternate(self, provider, model, binary, args):
+        worker_run.connections.save(self.repo, dict(worker_run.connections.DEFAULTS, provider=provider, model=model))
+        executable = self.bin / binary
+        executable.write_text(f"""#!/bin/sh
+set -eu
+if [ "$1" = --version ]; then echo 'opencode v2.5.1'; exit; fi
+test "$*" = '{args}'
+test -n "$RICHY_CHAT_ID"
+test -z "${{CODEX_THREAD_ID:-}}"
+grep -q 'Claimed paths' /dev/stdin
+echo tested > owned
+""")
+        executable.chmod(0o700)
+        commit = worker_run.run(self.repo, self.job, "Write owned")
+        self.assertEqual(commit, worker_run.verify(self.repo, self.job))
+
+    def test_claude_worktree(self):
+        self.alternate("claude", "opus", "claude", "--model opus --print --no-session-persistence "
+                       "--permission-mode acceptEdits --tools Read,Glob,Grep,Edit,Write")
+
+    def test_opencode_worktree(self):
+        self.alternate("opencode", "google/test", "opencode", "run --standalone --model google/test")
+
+    def test_grok_worktree(self):
+        self.alternate("grok", "xai/grok-test", "opencode", "run --standalone --model xai/grok-test")
+
     def test_prepare_same_path_from_linked_tree(self):
         self.assertEqual(worker_run.prepare(self.tree, self.job), self.tree)
         self.assertEqual(worker_run.worktree_path(self.repo, self.job), self.tree)

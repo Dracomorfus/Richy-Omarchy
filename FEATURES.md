@@ -2,13 +2,15 @@
 
 [First-time setup](README.md#first-time-setup) · [Shortcuts](#keyboard-shortcuts) · [Skills](#the-seven-skills) · [Live tests](#test-on-a-real-interface) · [Deployment priorities](#deployment-priorities)
 
-Start with the public clone on Omarchy. You can check the installation, list the seven skills and replay tests locally before signing in. Chat requires your own Codex access. Add the desktop launcher, services and virtual devices as you need them.
+Start with the public clone on Omarchy. You can check the installation, list the seven skills and replay tests locally before signing in. Choose Codex, Claude Code or OpenCode for chat. Grok uses an xAI connection through OpenCode. Add the desktop launcher, services and virtual devices as you need them.
 
 ## What you can do today
 
 | Task | What Richy does | Start here |
 | --- | --- | --- |
-| Set a model for future sessions | Choose a model for new Richy chats and workers or keep the Codex default. | [Model selection](README.md#choose-a-model) |
+| Prepare a development environment | Preview missing tools, install the selected client and locked dependencies, then check again. | [Development setup](INTEGRATIONS.md#first-installation) |
+| Connect one account | Sign in to a model provider, GitHub or Langfuse. Open Instagram, Reddit or Marketplace for manual browser sign-in. | [Account guide](INTEGRATIONS.md#connect-services) |
+| Set a model for future sessions | Select a client and model for new chats and workers. Compare permissions and compatibility. | [Model selection](README.md#choose-a-model) |
 | Update Richy | Preview a release, test it before installation and roll back if needed. Optionally stage updates daily and activate on the next new chat. | [Updates](README.md#update-richy) with `./richy update check` |
 | Back up or restore a workspace | Save encrypted Richy settings locally, in a dedicated private GitHub repository or on Google Drive. Include notes and handoffs by choice. | [Backup and sync](README.md#backups-and-workspace-sync) with `./richy backup setup` |
 | Provision a test device | Shows the full optimized Windows CPU and RAM ceilings alongside native installer choices. Sizes Android on demand and releases phones started by the preview when it closes. | [Guided provisioning](README.md#guided-vm-provisioning) with `./richy vm plan` |

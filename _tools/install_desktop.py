@@ -9,8 +9,12 @@ REQUIRED = ("codex", "tmux", "omarchy", "omarchy-launch-tui", "xdg-terminal-exec
             "hyprctl", "systemctl", "desktop-file-validate")
 
 
-def plan(root):
-    missing = [name for name in REQUIRED if not shutil.which(name)]
+def required(client):
+    return (client, *REQUIRED[1:])
+
+
+def plan(root, client="codex"):
+    missing = [name for name in required(client) if not shutil.which(name)]
     if missing:
         raise ValueError("Missing desktop commands: " + ", ".join(missing))
     home = Path.home()
@@ -39,8 +43,8 @@ Keywords=Richy;ICM;Agent;Voice;Skills;
     return link, desktop, files
 
 
-def install(root):
-    link, desktop, files = plan(root)
+def install(root, client="codex"):
+    link, desktop, files = plan(root, client)
     link.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not link.is_symlink():
         link.symlink_to(root, target_is_directory=True)

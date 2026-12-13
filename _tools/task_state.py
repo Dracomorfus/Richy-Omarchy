@@ -99,7 +99,7 @@ def remember_checkpoint(root, chat, path, task, fields, details):
 
 def resume(root, chat):
     if not chat:
-        return {"status": "unbound", "reason": "No Codex chat identity"}
+        return {"status": "unbound", "reason": "No Richy chat identity"}
     pointer = chat_path(root, chat)
     try:
         saved = json.loads(pointer.read_text())

@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 
 sys.dont_write_bytecode = True
 import connections
+import development
+import integrations
 import desktop_options
 import install_desktop
 import worker_github
@@ -65,6 +67,10 @@ def ensure_langfuse(interactive):
         create_credentials()
     if not credentials_ready():
         raise ValueError("Provide ~/.local/share/richy/langfuse.env as a private regular file (mode 600).")
+    ensure_sdk()
+
+
+def ensure_sdk():
     if not TRACE.exists():
         subprocess.run(["uv", "venv", "--python", sys.executable, TRACE.parents[1]], check=True)
     elif subprocess.run([TRACE, "-I", "-c",
@@ -99,18 +105,21 @@ def verify_tracker(settings):
 
 
 def doctor(settings, online):
+    provider = settings.get("provider", "codex")
+    client = connections.client(provider)
     problems = []
     missing = [name for name in ("git", "desktop-file-validate", "fd") if not shutil.which(name)]
     if missing:
         problems.append("Install for local tests: " + ", ".join(missing))
-    result = {"configured": connections.settings_file(ROOT).is_file(),
+    result = {"provider": provider, "model": settings.get("model", "default"),
+              "development": development.plan(sys.modules[__name__], client),
+              "configured": connections.settings_file(ROOT).is_file(),
               "tracker": settings["tracker"], "langfuse": settings["langfuse"],
-              "desktop_missing": [c for c in install_desktop.REQUIRED if not shutil.which(c)],
+              "desktop_missing": [c for c in install_desktop.required(client) if not shutil.which(c)],
               "desktop_options": desktop_options.status(ROOT),
               "social_installed": (SOCIAL / "node_modules/api-anything/package.json").is_file(),
               "problems": problems}
     result.update({k: settings[k] for k in ("slots", "project") if k in settings})
-    result["model"] = settings.get("model", "default")
     result["auto_updates"] = updater.enabled(ROOT)
     result["auto_file"] = settings.get("auto_file", False)
     if settings["tracker"] == "github":
@@ -222,15 +231,34 @@ def main():
     parser.add_argument("--social", action="store_true", help="install the locked MCP dependencies using npm")
     parser.add_argument("--desktop", action="store_true", help="install the Omarchy launcher and attention watcher")
     desktop_options.arguments(parser)
+    parser.add_argument("--provider", choices=connections.PROVIDERS, help="client for new chats and workers")
+    parser.add_argument("--dev", action="store_true", help="only check/install development dependencies")
     args = parser.parse_args()
+    app = sys.modules[__name__]
+    if args.dev:
+        if any(value != parser.get_default(key) for key, value in vars(args).items()
+               if key not in ("provider", "dev", "check", "non_interactive")):
+            parser.error("Combine --dev only with --provider and --check or --non-interactive.")
+        provider = args.provider or (connections.read(ROOT).get("provider", "codex")
+                                     if shutil.which("git") else "codex")
+        client = connections.client(provider)
+        if args.check:
+            report = development.plan(app, client)
+            print(json.dumps(report, indent=2))
+            return int(not report["ready"])
+        if not args.non_interactive and not (sys.stdin.isatty() and sys.stdout.isatty()):
+            parser.error("Use a terminal to review installation or pass --non-interactive --dev.")
+        return int(not development.install(app, client, review=not args.non_interactive))
     if args.first_run and connections.settings_file(ROOT).exists():
         return 0
     settings = connections.read(ROOT)
+    current = settings.get("provider", "codex")
+    args.client = connections.client(args.provider or current)
     if args.print_model:
         print(settings.get("model", ""))
         return 0
     if args.check or args.verify or args.desktop_plan:
-        if (args.model or args.auto_updates or args.tracker or args.langfuse or args.social or args.auto_file
+        if (args.provider or args.model or args.auto_updates or args.tracker or args.langfuse or args.social or args.auto_file
                 or (not args.desktop_plan and desktop_options.requested(args))
                 or args.project is not None or args.slots is not None):
             parser.error("Use a separate setup command to make changes.")
@@ -246,9 +274,19 @@ def main():
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             parser.error("Use a terminal for guided setup, or pass --non-interactive.")
         print("Richy setup • local tests and task memory work without a tracker or tracing.")
-        offer_login("codex", ["login", "status"], ["login"])
+    provider = args.provider or (integrations.choose_provider(current) if interactive else current)
+    args.client = connections.client(provider)
+    if interactive:
+        development.install(app, args.client)
+        integrations.offer_provider(app, provider)
+    selected = args.model
+    if interactive and selected is None:
+        selected = integrations.choose_model(app, provider, settings.get("model") if provider == current else None)
+        selected = selected or "default"
+    connections.set_provider(settings, provider, selected)
     tracker = args.tracker or (choose_tracker(settings["tracker"]) if interactive else settings["tracker"])
     data = {"tracker": tracker, "langfuse": settings["langfuse"]}
+    data.update({key: settings[key] for key in ("model", "provider") if key in settings})
     slots = args.slots if args.slots is not None else settings.get("slots")
     if slots:
         data["slots"] = slots
@@ -318,15 +356,9 @@ def main():
         args.desktop = True
     if custom or guided:
         desktop_options.configure(ROOT, args, yes if guided else None)
-    model = settings.get("model")
-    if args.model is not None:
-        model = None if args.model == "default" else args.model
-    elif interactive:
-        model = choose_model(model)
-    if model:
-        data["model"] = model
     connections.save(ROOT, data)
-    if args.social or (interactive and yes("Install API Anything and MCP dependencies with npm?")):
+    if args.social or (interactive and not development.locked(ROOT, "marketplace")
+                       and yes("Install API Anything and MCP dependencies with npm?")):
         subprocess.run(["npm", "ci", "--ignore-scripts", "--prefix", SOCIAL], check=True)
     probe = interactive and (data["langfuse"] or data["tracker"] != "none") and yes(
         "Verify the enabled connections now without posting comments or traces?", True)
@@ -356,7 +388,9 @@ def main():
     if schedule is not None:
         updater.configure(ROOT, schedule == "on")
     print("Use ./richy vm plan for sizing or ./richy backup setup for encrypted backups.")
-    print("Preferences saved for this clone. Review the recovery hook in Codex /hooks.")
+    print("Preferences saved for this clone. Run ./richy integrations for account options.")
+    if provider == "codex":
+        print("Review the recovery hook in Codex /hooks.")
     print("For an optional Windows test desktop run ./richy windows check and see _tools/windows/CONTEXT.md.")
     print("Run ./richy regress --offline for local checks or ./richy setup --verify to test connections.")
     return doctor(data, probe)

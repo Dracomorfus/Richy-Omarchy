@@ -28,7 +28,8 @@ class Surfaces(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
         shutil.copy2(ROOT / "richy", self.home)
-        self.env = dict(os.environ, CODEX_THREAD_ID="")
+        self.env = dict(os.environ, CODEX_THREAD_ID="", RICHY_CHAT_ID="",
+                        OPENCODE_SESSION_ID="", CLAUDE_CODE_SESSION_ID="")
 
     def cli(self, *args):
         return subprocess.check_output([self.home / "richy", *args], cwd=self.home,
@@ -69,12 +70,17 @@ class Surfaces(unittest.TestCase):
 
     def test_agent(self):
         # Run the actual launcher with a synthetic Codex, no new chat.
+        tools = self.home / "_tools"
+        tools.mkdir()
+        for name in ("agent", "harness.py", "connections.py"):
+            shutil.copy2(ROOT / "_tools" / name, tools)
+        subprocess.run(["git", "init", "-q"], cwd=self.home, check=True)
         binary = self.home / "codex"
         binary.write_text('#!/bin/bash\npwd\nprintf "%s\\n" "$@"\n')
         binary.chmod(0o700)
-        invocation = subprocess.check_output([ROOT / "_tools/agent"], cwd=self.home, text=True,
+        invocation = subprocess.check_output([tools / "agent"], cwd=self.home, text=True, stdin=subprocess.DEVNULL,
                                              env=dict(self.env, PATH=f"{self.home}:/usr/bin:/bin"))
-        self.assertEqual(invocation.splitlines()[0], str(ROOT))
+        self.assertEqual(invocation.splitlines()[0], str(self.home))
         self.assertIn("workspace-write", invocation)
         self.assertIn("on-request", invocation)
         self.assertNotIn("approvals_reviewer", invocation)
