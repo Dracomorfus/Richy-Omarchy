@@ -30,7 +30,7 @@ DESKTOP = {"agent", "terminal", "dictate"}
 HELPERS = {"attention", "dictate", "launcher_check", "task_state", "terminal_width",
            "workers", "worker_claims", "worker_linear", "worker_run", "worker_github",
            "setup", "connections", "install_desktop", "improve", "project_board"}
-MODULES = {"test_windows": "windows", "test_by_use": "test-use", "test_terminal_width": "terminal-width",
+MODULES = {"test_phone": "phone", "test_windows": "windows", "test_by_use": "test-use", "test_terminal_width": "terminal-width",
            "test_launcher_check": "check-launcher", "test_task_state": "state",
            "test_worker_claims": "workers", "test_worker_run": "workers",
            "test_worker_linear": "workers", "test_workers": "workers",
@@ -310,6 +310,7 @@ def main():
         parser.error(f"Missing or stale coverage for {', '.join(gaps)}")
     code = digest([ROOT / "richy", *(ROOT / "_tools").glob("*.py"), *(ROOT / "_tools/marketplace").glob("*.*"),
                    *(ROOT / "_tools/show").glob("*.*"),
+                   *(p for p in (ROOT / "_tools/phone").glob("*") if p.is_file()),
                    ROOT / "tests/windows_signin_replay.py",
                    *(p for p in (ROOT / "_tools/windows").rglob("*") if p.is_file() and "__pycache__" not in p.parts),
                    ROOT / "_tools/terminal", ROOT / "_tools/agent", ROOT / "_tools/tmux.conf",

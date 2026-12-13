@@ -14,6 +14,7 @@ For Omarchy use the [project skill](../.agents/skills/omarchy/SKILL.md), native 
 | Rank recurring test failures, file confirmed regressions or measure issue recovery | [Issue evidence and filing](../tests/evals/regression.md#track-regressions-by-issue) |
 | A reported failure has an uncertain cause | [Diagnosing bugs](../.agents/skills/diagnosing-bugs/SKILL.md) |
 | A Richy skill, helper, or MCP operation changes or fails | [Run and compare the regression suite](../tests/evals/CONTEXT.md) |
+| Run an Android app, test an APK or check a mobile website | [Use Richy Phone](../_tools/phone/CONTEXT.md) for Android 16 and mobile Chromium |
 | Show me, find a file in Files, display a visual or open something for the user on Omarchy | [Use the Show Me skill](../.agents/skills/show-me/SKILL.md) and [native presentation tools](../_tools/show/CONTEXT.md) |
 | Reddit posts, public Instagram profiles or posts, or Chicago-area Facebook Marketplace listings | [Use API Anything and background Chrome on workspace 3](../_tools/marketplace/CONTEXT.md) |
 | Install, tune or test Windows on Omarchy | [Windows test desktop and guest setup](../_tools/windows/CONTEXT.md) |

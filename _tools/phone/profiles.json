@@ -1,0 +1,6 @@
+{
+  "compact": {"width": 360, "height": 740, "scale": 2},
+  "phone": {"width": 393, "height": 852, "scale": 2},
+  "large": {"width": 430, "height": 932, "scale": 2},
+  "tablet": {"width": 800, "height": 1280, "scale": 2}
+}

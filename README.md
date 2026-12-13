@@ -2,12 +2,13 @@
 
 **A Codex workspace that remembers where you left off.** Ask Richy to find a file, display a chart or work through a code change. Each chat gets its own checkpoint. A local test suite checks the tools and skills you rely on. For larger changes, you can coordinate workers in separate Git worktrees.
 
-[First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Windows testing](#windows-test-environment) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
+[First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
 
 | If you want to… | Start here |
 | --- | --- |
 | Try Richy on one Omarchy desktop | Follow the public clone instructions below. No GitHub account is needed. |
 | Use shared coding workers, GitHub Issues or Projects | [Create a private copy](#your-own-repository) and use that checkout for setup. |
+| Test Android apps or responsive websites | [Set up Richy Phone](#phone-emulator) for Android 16 or mobile web. |
 | Test Windows apps from Omarchy | Follow the [Windows VM guide](_tools/windows/CONTEXT.md) for a new or existing guest. |
 | See what the agent will run first | Read the [agent instructions](AGENTS.md), [launcher](_tools/agent) and [resume hook](.codex/hooks.json). |
 
@@ -167,6 +168,27 @@ Use [the Windows VM setup guide](_tools/windows/CONTEXT.md) to provision a nativ
 For a new VM, `./richy windows install` opens Omarchy's interactive installer. The optional Richy viewer uses workspace 5, reconnects after sleep and can boost startup on battery. Review the [performance options](_tools/windows/CONTEXT.md#performance-options) before enabling Power Saver pausing or idle memory reclamation. Pausing also suspends tests.
 
 With Windows signed in, `./richy windows guest` stages the navigation helper on the shared drive. Follow the [first live test](_tools/windows/CONTEXT.md#first-live-test) to verify a new Explorer window, its accessible controls and the exact text displayed in Notepad. Each case uses a separate Windows test folder. You supply your own Windows license and guest Codex login.
+
+## Phone emulator
+
+Use **Richy Phone** to install an APK in Android 16, test a local website with touch input or capture a layout at four screen sizes. The GTK app and terminal commands use the same device profiles. Both engines are optional.
+
+```bash
+./richy phone check
+# For mobile web, install Chromium, Node.js and npm first.
+./richy phone setup web
+./richy phone web demo
+# For native apps, review the Android SDK terms when prompted.
+./richy phone setup android
+./richy phone start
+./richy phone test
+./richy phone stop
+# With GTK 4 and Python GObject installed, add the app to your menu.
+./richy phone setup desktop
+./richy phone
+```
+
+The [phone setup and testing guide](_tools/phone/CONTEXT.md) covers packages, KVM, APK installation, local web servers and troubleshooting. Android uses an x86_64 AOSP image without the Play Store. The browser runs in a temporary Chromium profile. Neither engine runs iOS apps.
 
 ## Use the AI workflow
 
