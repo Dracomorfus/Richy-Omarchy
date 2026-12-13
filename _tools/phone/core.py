@@ -29,6 +29,10 @@ class PhoneError(Exception):
     pass
 
 
+class ExpectationFailed(PhoneError):
+    """The page or control tree loaded but the expected result was absent."""
+
+
 def apk_path(filename):
     path = Path(filename).expanduser().resolve(strict=True)
     if not path.is_file() or path.suffix.lower() != ".apk":

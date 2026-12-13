@@ -24,6 +24,7 @@ The npm step is optional and supports the [social tools](../../_tools/marketplac
 | `./richy regress --social` | Include the Marketplace check above plus five live checks across Reddit, Instagram and Marketplace. Browser checks require hidden workspace 3 and unchanged keyboard focus. |
 | `./richy regress --show` | Exercise Files selection, preview, Markdown, PDF, images, a video frame, a chart, process steps, interactive HTML, a public example page and offline keyboard controls. Leave workspaces 8 and 3 hidden. |
 | `./richy regress --show-case CASE_ID` | Include the two measured model runs for a saved [Show Me benchmark](show_model.py) with a matching skill revision and prompt. Combine with `--show` for fresh app checks. |
+| `./richy regress --phone` | Run [test by use](../by_use/README.md) for Android Settings and the mobile web touch demo. Start with the emulator stopped. Only the results and timings enter the trace. Combine with `--windows-case CASE_ID` for a completed Windows handoff. |
 | `./richy regress --windows-focus` | On the already focused Windows viewer, test Win+R and Escape with label recognition. |
 | `./richy regress --prepare-windows` | Stage a new dedicated Explorer and Notepad case with the current guide. |
 | `./richy regress --windows-case CASE_ID` | Collect evidence for the specified case and compare its result with the private marker and guide revision. |

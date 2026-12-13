@@ -56,7 +56,7 @@ def collect(args):
         result = json.loads((folder / "result.json").read_text(encoding="utf-8-sig"))
         if (not isinstance(result, dict) or result.get("case_id") != case or result.get("status") not in ("pass", "fail", "blocked")
                 or not isinstance(result.get("observation"), str)
-                or (result["status"] != "blocked" and not result["observation"].strip())
+                or (result["status"] == "pass" and not result["observation"].strip())
                 or not isinstance(result.get("actions"), list) or not result["actions"]
                 or not all(isinstance(x, str) and x.strip() for x in result["actions"])):
             raise ValueError("Guest result has a mismatched ID or incomplete evidence.")

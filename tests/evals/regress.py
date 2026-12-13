@@ -30,7 +30,7 @@ DESKTOP = {"agent", "terminal", "dictate"}
 HELPERS = {"attention", "dictate", "launcher_check", "task_state", "terminal_width",
            "workers", "worker_claims", "worker_linear", "worker_run", "worker_github",
            "setup", "connections", "install_desktop", "improve", "project_board"}
-MODULES = {"test_phone": "phone", "test_windows": "windows", "test_by_use": "test-use", "test_terminal_width": "terminal-width",
+MODULES = {"test_use_workflow": "test-use", "test_phone": "phone", "test_windows": "windows", "test_by_use": "test-use", "test_terminal_width": "terminal-width",
            "test_launcher_check": "check-launcher", "test_task_state": "state",
            "test_worker_claims": "workers", "test_worker_run": "workers",
            "test_worker_linear": "workers", "test_workers": "workers",
@@ -210,6 +210,41 @@ SOCIAL = {
 }
 
 
+def live_phone(target):
+    """Run the public CLI and send only a verdict to the trace."""
+    proc = subprocess.run([ROOT / "richy", "test-use", "run", target], capture_output=True,
+                          text=True, timeout=480, check=False)
+    report = json.loads(proc.stdout)
+    result = report["results"][target]
+    status = result["status"]
+    if (report["target"] != target or report["status"] != status
+            or {"pass": 0, "fail": 1, "blocked": 2}.get(status) != proc.returncode):
+        return {"status": "unverified"}
+    if status == "pass":
+        shot = result["screenshot"]
+        path = Path(shot["path"]).resolve()
+        if (path.parent != (ROOT / ".richy-runtime/phone").resolve()
+                or not path.is_file() or not result.get("passed")):
+            return {"status": "unverified"}
+        if path.stat().st_size < 58:
+            return {"status": "unverified"}
+        with path.open("rb") as f:
+            header = f.read(24)
+            f.seek(-12, os.SEEK_END)
+            trailer = f.read(12)
+        if (len(header) != 24 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+                or trailer != b"\x00\x00\x00\x00IEND\xaeB\x60\x82"
+                or min(shot["width"], shot["height"]) <= 0
+                or int.from_bytes(header[16:20], "big") != shot["width"]
+                or int.from_bytes(header[20:24], "big") != shot["height"]):
+            return {"status": "unverified"}
+        if target == "web" and not (result.get("matched") and result.get("tapped") and result.get("touch")):
+            return {"status": "unverified"}
+        if target == "android" and result.get("app") != "com.android.settings":
+            return {"status": "unverified"}
+    return {"status": status}
+
+
 def live(name, function):
     start = time.monotonic()
     try:
@@ -270,6 +305,7 @@ def main():
     parser.add_argument("--offline", action="store_true", help="replay only, without Langfuse or live checks")
     parser.add_argument("--marketplace", action="store_true", help="add a live signed-out Chicago search")
     parser.add_argument("--social", action="store_true", help="test all three public integrations and workspace 3 browsing")
+    parser.add_argument("--phone", action="store_true", help="exercise an idle Android emulator and the mobile touch demo")
     parser.add_argument("--show", action="store_true", help="test native presentation on hidden workspaces 8 and 3")
     parser.add_argument("--show-case", type=UUID, help="include an existing paired Astra benchmark receipt")
     parser.add_argument("--prepare-windows", action="store_true", help="stage a new guest case and exit")
@@ -294,10 +330,10 @@ def main():
         if config["tracker"] == "none":
             parser.error("Connect an issue tracker with ./richy setup first.")
         connections.validate_issue(ROOT, args.issue, config)
-    if args.offline and (args.marketplace or args.social or args.show or args.show_case or args.prepare_windows or args.windows_case or args.windows_focus):
+    if args.offline and (args.marketplace or args.social or args.phone or args.show or args.show_case or args.prepare_windows or args.windows_case or args.windows_focus):
         parser.error("Live checks require a separate online run")
     if args.prepare_windows:
-        if args.windows_case or args.compare or args.marketplace or args.social or args.show or args.show_case or args.windows_focus:
+        if args.windows_case or args.compare or args.marketplace or args.social or args.phone or args.show or args.show_case or args.windows_focus:
             parser.error("Stage the guest case separately")
         return navigation.prepare()
     os.umask(0o077)
@@ -327,6 +363,9 @@ def main():
     for name, tests in sorted(groups.items()):
         print(f"Testing {name}", file=sys.stderr, flush=True)
         group = dict(revision=revision(name, code), cases=[check(case) for case in tests])
+        if name == "skill/richy-phone" and args.phone:
+            for target in ("android", "web"):
+                group["cases"].append(live("phone." + target, lambda target=target: live_phone(target)))
         if name == "skill/show-me" and args.show_case:
             from tests.evals import show_model
             group["cases"].extend(show_model.collect(args.show_case, generation_usage))

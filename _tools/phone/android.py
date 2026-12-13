@@ -8,8 +8,10 @@ import socket
 import struct
 import subprocess
 import time
+from contextlib import contextmanager
 from xml.etree import ElementTree
 
+import performance
 from core import (
     ADB,
     AVDS,
@@ -166,7 +168,47 @@ def state():
     return {"profile": profile, "serial": SERIAL, "state": status, "foreground": owner}
 
 
-def start(profile, window=False, timeout=300):
+def start(profile, window=False, timeout=300, *, gpu="auto", boost=True):
+    with performance.boost(
+        boost and dependencies()["android"] and dependencies()["kvm"] and state()["state"] == "stopped"
+    ):
+        return _start(profile, window, timeout, gpu)
+
+
+@contextmanager
+def test_device(profile, use_running=False, *, gpu="auto", boost=True):
+    """Stop only the child this test created. Reusing an active phone is opt-in."""
+    current = state()
+    if current["state"] == "uninstalled":
+        raise PhoneError("Install Richy Phone with ./richy phone setup android first.")
+    if current["state"] != "stopped":
+        if not use_running or current["state"] != "ready" or current.get("profile") != profile:
+            raise PhoneError(
+                "Device already active. Leave it alone or explicitly reuse a ready matching profile."
+            )
+        yield "reused"
+        return
+    owned = []
+    with performance.boost(boost and dependencies()["kvm"]):
+        try:
+            _start(profile, False, 300, gpu, owned)
+            yield "started"
+        finally:
+            if owned and owned[-1].poll() is None:
+                child = owned[-1]
+                try:
+                    if state().get("profile") == profile and child.poll() is None:
+                        stop()
+                        child.wait(timeout=25)
+                except (PhoneError, OSError, subprocess.TimeoutExpired):
+                    # A failed boot may never expose ADB. Fall back to the owned PID only.
+                    pass
+                if child.poll() is None:
+                    child.terminate()
+                    child.wait(timeout=25)
+
+
+def _start(profile, window, timeout, gpu, owned=None):
     if not dependencies()["android"]:
         raise PhoneError("Run ./richy phone setup android first.")
     if not dependencies()["kvm"]:
@@ -174,19 +216,18 @@ def start(profile, window=False, timeout=300):
     with (HOME / ".start.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         current = state()
+        if owned is not None and current["state"] != "stopped":
+            raise PhoneError("Another device started before this test. Leaving it running.")
         child = None
         if current["state"] == "stopped":
             avd = prepare(profile)
-            cores = "4" if (os.cpu_count() or 1) >= 8 else "2"
-            memory = (
-                "3072" if os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") >= 12 * 1024**3 else "2560"
-            )
+            cores, memory = performance.resources()
             argv = [
                 EMU,
                 "-cores",
-                cores,
+                str(cores),
                 "-memory",
-                memory,
+                str(memory),
                 "-avd",
                 avd,
                 "-port",
@@ -194,7 +235,7 @@ def start(profile, window=False, timeout=300):
                 "-accel",
                 "on",
                 "-gpu",
-                "software",
+                performance.graphics(gpu),
                 "-no-audio",
                 "-no-boot-anim",
                 "-no-snapshot",
@@ -213,6 +254,8 @@ def start(profile, window=False, timeout=300):
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
                 )
+                if owned is not None:
+                    owned.append(child)
         elif current["profile"] != profile:
             raise PhoneError("Stop the current Richy device before switching profiles.")
         stable_since = None

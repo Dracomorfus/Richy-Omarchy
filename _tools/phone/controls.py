@@ -4,7 +4,7 @@ import re
 from xml.etree import ElementTree
 
 import android
-from core import PhoneError
+from core import ExpectationFailed, PhoneError
 
 
 def window(package):
@@ -87,6 +87,8 @@ def operate(action, package, label=None, resource=None, text=None):
     key, value = ("label", label) if label else ("id", resource)
     matches = [item for item in controls if item[key] == value]
     if len(matches) != 1:
+        if action == "expect" and not matches:
+            raise ExpectationFailed("Expected Android control was absent from the visible app.")
         raise PhoneError(f"Found {len(matches)} matching controls. Inspect and choose one unique target.")
     target = matches[0]
     if action == "expect":

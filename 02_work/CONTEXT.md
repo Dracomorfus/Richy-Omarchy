@@ -22,7 +22,7 @@ For Omarchy use the [project skill](../.agents/skills/omarchy/SKILL.md), native 
 | The user asks what a change could break, or the change depends on another component | [Check the impact of a change](../.agents/skills/blast-radius/SKILL.md) |
 | An everyday request or a project brief has independent coding tasks worth running together | [Coordinate coding workers and path claims](workers/CONTEXT.md) |
 
-For each user-facing change, test through the entry point the user will use. Delegate Windows-app checks to the [dedicated Windows tester](../tests/by_use/README.md). Richy tests host and terminal workflows directly. If a task spans both surfaces, exercise each one and keep their evidence distinct. A pending or blocked guest run still needs follow-up.
+For each user-facing change follow [test by use](../tests/by_use/README.md). Exercise the actual user flow on the affected targets. Run Omarchy and terminal checks on the host. Delegate Windows UI cases to the dedicated guest tester, run Android cases on Richy Phone and test responsive sites in mobile Chromium. Use `./richy test-use run all` to check all three environments. Launch the printed Windows case in the signed-in guest and collect the run before reporting success. Keep per-target evidence, resolve blocked or pending cases and retest failed paths.
 
 For a routine status request, follow the [resume contract](../01_resume/CONTEXT.md). For completed work, check the user-visible outcome on the intended machine and cite what the observation proves in the [handoff](../03_handoff/CONTEXT.md).
 

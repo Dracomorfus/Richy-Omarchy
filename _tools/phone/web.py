@@ -6,7 +6,15 @@ import os
 import selectors
 import subprocess
 
-from core import HERE, PhoneError, chrome, dependencies, screenshot, web_url
+from core import (
+    HERE,
+    ExpectationFailed,
+    PhoneError,
+    chrome,
+    dependencies,
+    screenshot,
+    web_url,
+)
 
 
 class Browser:
@@ -37,6 +45,8 @@ class Browser:
             )
         result = json.loads(line)
         if result.get("error"):
+            if action == "expect-text" and result["error"].startswith("Expected "):
+                raise ExpectationFailed(result["error"])
             raise PhoneError(result["error"])
         return base64.b64decode(result.pop("png"), validate=True), result
 

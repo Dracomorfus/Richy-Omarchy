@@ -120,7 +120,10 @@ class WindowsSetup(unittest.TestCase):
         self.assertIn("Richy.cmd", (case / "test.cmd").read_text())
         self.assertEqual((case / "Richy.cmd").read_bytes(), (windows.HERE / "guest/Richy.cmd").read_bytes())
         self.assertNotIn((case / "fixture.txt").read_text(), (case / "request.txt").read_text())
-        self.assertIn("Richy.cmd controls passed", (case / "request.txt").read_text())
+        steps = (case / "request.txt").read_text()
+        self.assertIn("Richy.cmd controls passed", steps)
+        self.assertIn("same interactive desktop", steps)
+        self.assertIn("Match the handle", steps)
 
     def test_signin_wake_and_power_saver_replay(self):
         # Dependency doubles keep the offline suite independent of GTK and a live display.

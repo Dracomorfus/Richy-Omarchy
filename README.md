@@ -196,9 +196,19 @@ Ask [Richy Phone](.agents/skills/richy-phone/SKILL.md) to test a flow, for examp
 
 The [phone setup and testing guide](_tools/phone/CONTEXT.md) covers packages, KVM, APK installation, local web servers and troubleshooting. Android uses an x86_64 AOSP image without the Play Store. The browser runs in a temporary Chromium profile. Neither engine runs iOS apps.
 
+## Test by use
+
+Run a real case on the intended device. Use `./richy test-use run android` for Android Settings, `./richy test-use run web` for a mobile touch flow, or `./richy test-use run windows` for a dedicated Explorer and Notepad case.
+
+```bash
+./richy test-use run all --task release-check
+```
+
+For a Windows case, open the printed guest entry once inside your signed-in Windows VM. Then run `./richy test-use collect RUN_ID --wait 60` on the host with the returned run ID. The [test-by-use guide](tests/by_use/README.md) covers custom app checks, device ownership, power controls and per-target results. An offline regression run uses fixtures and leaves the VMs alone.
+
 ## Use the AI workflow
 
-The [workspace map](CONTEXT.md) routes each task. [AGENTS.md](AGENTS.md) explains how Richy chooses tools, tests changes and records a handoff. Use the [Omarchy skill](.agents/skills/omarchy/SKILL.md) for the host desktop. [Richy Navigation](.agents/skills/richy-navigation/SKILL.md) routes work to the intended device. Use the [guest tester](tests/by_use/README.md) for a separate Windows VM.
+The [workspace map](CONTEXT.md) routes each task. [AGENTS.md](AGENTS.md) explains how Richy chooses tools, tests changes and records a handoff. Use the [Omarchy skill](.agents/skills/omarchy/SKILL.md) for the host desktop. [Richy Navigation](.agents/skills/richy-navigation/SKILL.md) routes work to the intended device. Use [test by use](tests/by_use/README.md) to verify the user-facing result.
 
 | Try asking Richy | What happens |
 | --- | --- |

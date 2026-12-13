@@ -11,6 +11,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 import android
+import performance
 from core import PROFILES, RESULTS, PhoneError, screenshot, web_url
 from gi.repository import Gdk, Gio, GLib, Gtk
 from web import Browser
@@ -72,6 +73,7 @@ class Studio:
     def __init__(self, app, args):
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.busy = self.closed = self.refreshing = False
+        self.last_poll = 0.0
         self.browser = self.data = self.pixels = None
         self.profile = args.profile
         self.landscape = args.landscape
@@ -327,6 +329,10 @@ class Studio:
         if self.closed:
             return False
         if self.connected and not self.busy and not self.refreshing:
+            now = time.monotonic()
+            if not performance.refresh_due(self.win.is_active(), self.win.get_mapped(), self.last_poll, now):
+                return True
+            self.last_poll = now
             if self.mode == "android":
                 self.task(android.preview)
             else:

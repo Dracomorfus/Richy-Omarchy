@@ -16,7 +16,7 @@ entrypoints = {"phone": root / "_tools/phone/main.py",
                "improve": root / "_tools/improve.py",
                "show": root / "_tools/show/main.py",
                "regress": root / "tests/evals/regress.py",
-               "test-use": root / "tests/by_use/windows.py"}
+               "test-use": root / "tests/by_use/workflow.py"}
 if sys.argv[1:2] and sys.argv[1] in {"reddit", "instagram", "marketplace"}:
     os.execv(sys.executable, [sys.executable, str(root / "_tools/marketplace/social.py"), *sys.argv[1:]])
 if sys.argv[1:2] and sys.argv[1] in entrypoints:
@@ -34,7 +34,7 @@ commands.add_parser("instagram", help="read a public Instagram profile or recent
 commands.add_parser("workers", help="coordinate optional coding workers and code claims")
 commands.add_parser("state", help="read and maintain verified facts for one task")
 commands.add_parser("windows", help="set up the optional Omarchy VM, viewer and Windows tester")
-commands.add_parser("test-use", help="send a Windows usability case or collect the tester’s result")
+commands.add_parser("test-use", help="test by using Android, mobile web and the Windows VM")
 commands.add_parser("status")
 resume_command = commands.add_parser("resume", help="recover the current chat checkpoint and live facts")
 resume_command.add_argument("--hook", action="store_true", help=argparse.SUPPRESS)

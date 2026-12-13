@@ -29,6 +29,8 @@ def main():
 
     start = sub.add_parser("start", help="boot the Richy Android device with hardware acceleration")
     size(start)
+    start.add_argument("--gpu", choices=["auto", "host", "software"], default="auto")
+    start.add_argument("--no-boost", action="store_true", help="do not request a temporary performance hold")
     start.add_argument("--window", action="store_true", help="use the Android Emulator's own window")
     sub.add_parser("status", help="inspect the reserved Android device")
     sub.add_parser("stop", help="shut down the Richy device and retain its data")
@@ -92,7 +94,7 @@ def main():
             return setup.desktop()
         result = dependencies()
     elif action == "start":
-        result = android.start(args.profile, args.window)
+        result = android.start(args.profile, args.window, gpu=args.gpu, boost=not args.no_boost)
     elif action == "status":
         result = android.state()
     elif action == "stop":

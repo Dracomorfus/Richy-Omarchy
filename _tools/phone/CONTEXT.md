@@ -39,7 +39,7 @@ Use x86_64 Linux, hardware virtualization enabled in firmware, read and write ac
 
 Read the [Android SDK license](https://developer.android.com/studio/terms) before accepting the prompt. Only use `--accept-sdk-license` if you have already read and accepted those terms. Each user downloads Google's Android Emulator, platform tools and Android 16 AOSP system image directly. [The installer](provision.py) checks pinned SHA-256 hashes before unpacking about 1.2 GB of downloads. The first boot may take several minutes.
 
-Richy uses KVM, software graphics, two or four virtual CPUs and 2.5 or 3 GiB of RAM according to host capacity. It disables snapshots, audio, cameras and emulator metrics. The device retains installed apps and data across shutdowns. This x86_64 image has no Google Play Store or Play Services. Use a compatible single APK. Split packages and apps with only ARM native libraries may need a different build.
+Richy uses KVM, automatic graphics selection, two or four virtual CPUs and 2.5 or 3 GiB of RAM according to host capacity. It disables snapshots, audio, cameras and emulator metrics. The device retains installed apps and data across shutdowns. This x86_64 image has no Google Play Store or Play Services. Use a compatible single APK. Split packages and apps with only ARM native libraries may need a different build.
 
 ### Desktop menu
 
@@ -51,6 +51,14 @@ Richy uses KVM, software graphics, two or four virtual CPUs and 2.5 or 3 GiB of 
 Search the application menu for **Richy Phone**. The app starts in Web mode. **Android** starts the selected device or connects to it. You can also go directly to Android with `./richy phone launch --android`. Click to tap, drag to swipe and use the wheel to scroll. **Send** enters test text in a focused input. Android accepts short ASCII text. Use **Back**, **Home** and **Apps** to navigate.
 
 The GTK screen refreshes periodically. For smoother direct input, stop the Richy device and run `./richy phone start --window` to use the [Android Emulator window](https://developer.android.com/studio/run/emulator-commandline). Closing the GTK app ends its web session and leaves Android running. Use **Stop Android** or `./richy phone stop` to release resources.
+
+## Runtime and automated checks
+
+Use [test by use](../../tests/by_use/README.md) to run Android and web cases and collect evidence with Windows results. `./richy test-use run android` manages a temporary boot of the persistent test device. It leaves existing devices alone by default.
+
+A cold start on Power Saver requests a temporary performance hold through `powerprofilesctl` when available. It ends after startup or the managed Android check, with a 90-second cap. The previous power profile resumes automatically. Use `./richy phone start --no-boost` or `./richy test-use run android --no-boost` when preserving battery takes priority. No power daemon is required.
+
+Automatic graphics selection uses the emulator's compatibility checks. Displayless sessions use software graphics. On a desktop try `./richy phone start --gpu host` for a GPU comparison or `--gpu software` for rendering issues. Stop your own test device before changing the mode. Check the active renderer and guest boot time in the private boot log. Confirm a rendered app separately.
 
 ## Test a build
 
