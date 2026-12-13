@@ -1,0 +1,4 @@
+interface:
+  display_name: "Richy Phone"
+  short_description: "Navigate Android and test mobile websites"
+  default_prompt: "Use $richy-phone to test a mobile workflow and verify the result on screen."

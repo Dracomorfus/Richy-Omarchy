@@ -32,5 +32,5 @@ button[aria-pressed=true]{background:#d5e9cc;color:#214a39}footer{font-size:12px
 </svg><figcaption>● &nbsp; Loop trail</figcaption></figure>
 <article><small>TRAIL 01 &nbsp; / &nbsp; LAKESIDE</small><h1>Fern Lake Loop</h1><p>A quiet path through the pines, with a lakeside stop halfway around.</p>
 <div class="data"><div><small>DISTANCE</small><strong>4.8 km</strong></div><div><small>TIME</small><strong>1 h 15 m</strong></div><div><small>CLIMB</small><strong>84 m</strong></div></div>
-<button aria-pressed="false" onclick="const on=this.getAttribute('aria-pressed')==='true';this.setAttribute('aria-pressed',!on);this.textContent=on?'+  Save trail':'✓  Trail saved'">＋ &nbsp; Save trail</button><footer>Local sample · Try tapping Save or rotating</footer></article></section>
+<button aria-pressed="false" onclick="const on=this.getAttribute('aria-pressed')==='true';this.setAttribute('aria-pressed',!on);this.firstElementChild.textContent=on?'＋':'✓';this.lastElementChild.textContent=on?'Save trail':'Trail saved'"><span aria-hidden="true">＋</span> &nbsp; <span>Save trail</span></button><footer>Local sample · Try tapping Save or rotating</footer></article></section>
 </main></body></html>

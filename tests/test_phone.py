@@ -13,6 +13,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "_tools/phone"))
 import android
+import controls
 import core
 import provision
 import web
@@ -215,3 +216,140 @@ class Phone(unittest.TestCase):
             with self.assertRaises(core.PhoneError):
                 web.capture(args)
             self.assertEqual(browser.close.call_count, 2)
+
+    def test_control_tree_filters_password_input_and_foreign_nodes(self):
+        tree = """<hierarchy>
+            <node package="test.app" enabled="true" clickable="true" bounds="[0,0][100,72]">
+              <node package="test.app" enabled="true" text="Details" bounds="[5,2][75,42]"/>
+            </node>
+            <node package="test.app" password="true" text="hidden" bounds="[0,0][10,10]"/>
+            <node package="test.app" text="private" class="android.widget.AutoCompleteTextView"
+                resource-id="search" enabled="true" focused="true" bounds="[1,75][98,110]"/>
+            <node package="other.app" text="foreign" bounds="[1,1][5,5]"/>
+            <node package="test.app" text="empty" bounds="[1,1][1,5]"/>
+        </hierarchy>UI hierarchy dumped"""
+        items = controls.parse(tree, "test.app")
+        self.assertEqual(len(items), 3)
+        self.assertTrue(items[1]["actionable"])
+        self.assertEqual(items[2]["label"], "")
+        self.assertTrue(items[2]["editable"])
+        for bad in ["<hierarchy>", "<hierarchy/>", "<hierarchy></hierarchy>"]:
+            with self.assertRaises(core.PhoneError):
+                controls.parse(bad, "test.app")
+
+    def test_selection_refuses_ambiguity_disabled_and_changed_window(self):
+        focus = "mCurrentFocus=Window{a9 u0 test.app/.Main}"
+        node = '<node package="test.app" enabled="true" clickable="true" text="Go" bounds="[2,4][72,97]"/>'
+        with (
+            patch.object(android, "ready", return_value={}),
+            patch.object(android, "display_state") as screen,
+            patch.object(android, "adb") as query,
+            patch.object(android, "input_event") as tap,
+        ):
+            for data, windows in (
+                (node * 2, [focus, focus]),
+                (node.replace('enabled="true"', 'enabled="false"'), [focus, focus]),
+                (node, [focus, focus.replace("a9", "bb")]),
+                (node, [focus.replace("test.app", "other.app")]),
+                (node, ["mCurrentFocus=Window{c4 u0 Application Not Responding: com.android.systemui}"]),
+            ):
+                screen.side_effect = windows
+                query.return_value = "<hierarchy>" + data + "</hierarchy>"
+                with self.assertRaises(core.PhoneError):
+                    controls.operate("select", "test.app", label="Go")
+            tap.assert_not_called()
+
+    def test_type_only_in_identified_focused_input(self):
+        node = (
+            '<hierarchy><node package="test.app" enabled="true" focused="true" '
+            'class="android.widget.EditText" resource-id="test.app:id/query" '
+            'bounds="[1,2][9,31]"/></hierarchy>'
+        )
+        with (
+            patch.object(android, "ready", return_value={}),
+            patch.object(android, "display_state", return_value="mCurrentFocus=Window{a1 u0 test.app/.Main}"),
+            patch.object(android, "adb", return_value=node) as dump,
+            patch.object(android, "enter_text") as send,
+        ):
+
+            def type_query():
+                return controls.operate("type", "test.app", resource="test.app:id/query", text="sample")
+
+            self.assertNotIn("sample", json.dumps(type_query()))
+            send.assert_called_once_with("sample")
+            for bad in [
+                node.replace('focused="true"', 'focused="false"'),
+                node.replace("EditText", "TextView"),
+                node.replace("<node ", '<node password="true" '),
+            ]:
+                dump.return_value = bad
+                with self.assertRaises(core.PhoneError):
+                    type_query()
+            self.assertEqual(send.call_count, 1)
+
+    def test_blocked_and_foreground_are_distinct(self):
+        with (
+            patch.object(android, "dependencies", return_value={"android": True}),
+            patch.object(android.socket, "create_connection", return_value=unittest.mock.MagicMock()),
+            patch.object(android, "identify", return_value="phone"),
+            patch.object(android, "adb", return_value="1"),
+            patch.object(android, "display_state") as displays,
+        ):
+            displays.return_value = (
+                "mCurrentFocus=Window{c4 u0 Application Not Responding: com.android.systemui}"
+            )
+            self.assertEqual(android.state()["state"], "blocked")
+            self.assertIsNone(android.state()["foreground"])
+            displays.return_value = "mCurrentFocus=Window{c3 u0 test.search/.Search}"
+            self.assertEqual(android.state()["foreground"], "test.search")
+
+    def test_web_layout_assertion_and_failed_interaction(self):
+        from types import SimpleNamespace
+
+        args = SimpleNamespace(
+            url="demo",
+            profile="compact",
+            landscape=False,
+            output=None,
+            tap_button="Save trail",
+            expect_text="Trail saved",
+            check_layout=True,
+        )
+        with (
+            patch.object(web, "Browser") as factory,
+            patch.object(web, "screenshot", return_value={}) as save,
+        ):
+            browser = factory.return_value
+            base = {"width": 360, "viewport": 360, "layout": 360, "touch": True}
+            for change in [{"layout": 401}, {"viewport": 980}, {"touch": False}]:
+                browser.request.return_value = (b"frame", base | change)
+                self.assertFalse(web.capture(args)["passed"])
+            save.reset_mock()
+            browser.request.side_effect = [(b"frame", base), core.PhoneError("Duplicate buttons")]
+            with self.assertRaises(core.PhoneError):
+                web.capture(args)
+            save.assert_not_called()
+            self.assertEqual(browser.close.call_count, 4)
+
+    def test_settings_smoke_requests_root_without_resetting_regular_apps(self):
+        with patch.object(android, "ready"), patch.object(android, "adb") as call:
+            call.side_effect = ["com.android.settings/.Settings", "Status: ok"] * 2
+            android.open_app("com.android.settings")
+            self.assertNotIn("--activity-clear-top", call.call_args.args[1])
+            android.open_app("com.android.settings", root=True)
+            self.assertIn("--activity-clear-top", call.call_args.args[1])
+
+    def test_interrupted_inspection_only_retries_read(self):
+        row = (
+            '<hierarchy><node package="test.app" enabled="true" clickable="true" '
+            'text="Next" bounds="[1,1][5,5]"/></hierarchy>'
+        )
+        with (
+            patch.object(android, "ready", return_value={}),
+            patch.object(android, "display_state", return_value="mCurrentFocus=Window{44 u0 test.app/.Page}"),
+            patch.object(android, "adb", side_effect=["<hierarchy>", row]) as query,
+            patch.object(android, "input_event") as tap,
+        ):
+            controls.operate("select", "test.app", label="Next")
+            self.assertEqual(query.call_count, 2)
+            tap.assert_called_once_with("tap", [3, 3])

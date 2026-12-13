@@ -37,10 +37,28 @@ def main():
     )
     sub.add_parser("install", help="install or update a trusted APK on the Richy device").add_argument("apk")
     sub.add_parser("open", help="start an app by Android package name").add_argument("package")
+    for verb, description in (
+        ("inspect", "list visible controls in the focused app"),
+        ("select", "tap one uniquely matched Android control"),
+        ("expect", "require one visible Android control"),
+        ("type", "send one line of test text from stdin to a focused input by ID"),
+    ):
+        control = sub.add_parser(verb, help=description)
+        control.add_argument("--package", required=True, help="expected foreground Android package")
+        if verb != "inspect":
+            selector = control.add_mutually_exclusive_group(required=True)
+            if verb != "type":
+                selector.add_argument("--label", help="exact visible label")
+            selector.add_argument("--id", help="exact Android resource ID")
+    sub.add_parser("rotate", help="request Android orientation").add_argument(
+        "orientation", choices=["portrait", "landscape", "auto"]
+    )
     for verb, n in (("tap", 2), ("swipe", 4)):
         sub.add_parser(verb).add_argument("coordinates", type=int, nargs=n)
     sub.add_parser("key").add_argument("key", choices=["back", "home", "recent", "enter", "delete", "power"])
-    sub.add_parser("screenshot").add_argument("--output")
+    shot = sub.add_parser("screenshot", help="capture the named Richy emulator screen")
+    shot.add_argument("--output")
+    shot.add_argument("--diagnostic", action="store_true", help="also capture blocked or booting screens")
     for action in ("web", "launch"):
         page = sub.add_parser(
             action, help="capture a mobile website" if action == "web" else "open the Richy Phone desktop app"
@@ -50,6 +68,11 @@ def main():
         page.add_argument("--landscape", action="store_true")
         if action == "web":
             page.add_argument("--output")
+            page.add_argument("--tap-button", help="tap a single button by exact accessible name")
+            page.add_argument("--expect-text", help="require exact visible text after the optional tap")
+            page.add_argument(
+                "--check-layout", action="store_true", help="fail on overflow or viewport mismatch"
+            )
         else:
             page.add_argument("--android", action="store_true", help="connect to the running Android device")
     args = parser.parse_args(sys.argv[1:] or ["launch"])
@@ -78,10 +101,28 @@ def main():
         result = android.install(args.apk)
     elif action == "open":
         result = android.open_app(args.package)
+    elif action in ("inspect", "select", "expect", "type"):
+        from controls import operate
+
+        value = None
+        if action == "type":
+            if sys.stdin.isatty():
+                raise PhoneError("Pipe one line of non-sensitive test text into this command.")
+            value = sys.stdin.readline(122).rstrip("\n")
+        result = operate(action, args.package, getattr(args, "label", None), getattr(args, "id", None), value)
+    elif action == "rotate":
+        android.ready()
+        if args.orientation == "auto":
+            android.identify()
+            android.adb("shell", "cmd", "window", "user-rotation", "free")
+        else:
+            android.rotate(args.orientation == "landscape")
+        result = {"requested": args.orientation}
     elif action == "test":
         result = android.smoke()
     elif action == "screenshot":
-        android.ready()
+        if not args.diagnostic:
+            android.ready()
         result = screenshot(android.frame(), args.output)
     elif action in ("key", "tap", "swipe"):
         if action != "key" or args.key != "power":
@@ -97,6 +138,8 @@ def main():
 
         return launch(args)
     print(json.dumps(result, indent=2))
+    if result.get("passed") is False:
+        return 1
 
 
 if __name__ == "__main__":

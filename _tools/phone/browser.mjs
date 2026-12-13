@@ -44,6 +44,24 @@ async function dispatch(q) {
     case 'rotate': landscape=!landscape; await page.setViewportSize(size()); break
     case 'back': await page.goBack({waitUntil:'domcontentloaded'}); break
     case 'tap': await page.touchscreen.tap(q.x,q.y); break
+    case 'tap-button': {
+      const button=page.getByRole('button',{name:q.name, exact:true})
+      try { await button.tap({timeout:5000}) }
+      catch { return {error:'Could not tap a unique, enabled button. Check the accessible name and overlays.'} }
+      break
+    }
+    case 'expect-text': {
+      const item=page.getByText(q.text,{exact:true}).filter({visible:true})
+      try {
+        await item.waitFor({state:'visible',timeout:5000})
+        const visible=await item.evaluate(el=>{
+          const b=el.getBoundingClientRect()
+          return b.left<innerWidth && b.top<innerHeight && b.right>0 && b.bottom>0
+        })
+        if(!visible) return {error:'Expected text is outside the viewport.'}
+      } catch { return {error:'Expected one visible match for the requested text.'} }
+      break
+    }
     case 'scroll': await page.mouse.move(q.x,q.y); await page.mouse.wheel(0,q.dy); break
     case 'text': await page.keyboard.insertText(q.text); break
     case 'key': await page.keyboard.press(q.key); break

@@ -70,6 +70,18 @@ Install only an APK you trust. Installation uses `adb install -r` and can update
 
 Use actual screenshot pixels for coordinates. Inspect the current screen before sending input and confirm the result afterwards. Richy uses the reserved local serial `emulator-5580` and checks for a known Richy AVD name before controlling it. If another device occupies the port, leave it alone. The agent should stop devices it started after a test unless asked to leave them running.
 
+### Inspect a screen and check an action
+
+Use the [phone testing skill](../../.agents/skills/richy-phone/SKILL.md) for worked examples and test evidence. `./richy phone status` reports the foreground package when available. Android can open a different package while navigating. Verify the app before targeting it. When a dialog blocks inspection, `./richy phone screenshot --diagnostic` can capture the named emulator without sending input.
+
+| Command after `./richy phone` | Result |
+| --- | --- |
+| `inspect --package PACKAGE` | Inspect the focused app's accessible labels, IDs, bounds in screen pixels, focus and enabled state. Recognized password nodes and editable values are omitted. Treat the remaining output as private. |
+| `select --package PACKAGE --label LABEL` | Tap one exact accessible label on an enabled, clickable control. Use `--id ID` instead of the label for a unique resource ID. |
+| `expect --package PACKAGE --id ID` | Check for one visible match by ID or `--label`. Inspect the enabled flag separately. |
+| `type --package PACKAGE --id ID` | Read a line of plain test text from a pipe for a focused editable field. Avoid secrets. |
+| `rotate landscape`, `rotate portrait`, `rotate auto` | Request a rotation lock or release it. Confirm the actual result with a screenshot. |
+
 ## Test a website
 
 With your development server running on the host, use its actual port.
@@ -79,6 +91,8 @@ With your development server running on the host, use its actual port.
 ./richy phone web http://localhost:3000 --profile tablet --landscape --output tablet.png
 ./richy phone launch http://localhost:3000
 ```
+
+For a touch test, add `--tap-button 'Save trail' --expect-text 'Trail saved'` to `./richy phone web demo`. These options use one session and require a unique accessible button and an exact text match in the viewport. Add `--check-layout` for a nonzero exit on missing touch, viewport mismatch or horizontal overflow. A layout failure still saves its screenshot. An interaction or assertion error stops the run.
 
 The browser uses an isolated touch-enabled Chromium context. It can reach the host's localhost directly. A new session starts without your usual cookies or browser profile. The command reports layout width, touch capability, CSS viewport size and potential horizontal overflow. Inspect the image for clipped controls and overlapping text. This tests Chromium layouts and interaction. It cannot validate iOS apps, Safari, device-specific hardware or real-world performance.
 

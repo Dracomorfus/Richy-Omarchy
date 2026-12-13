@@ -52,14 +52,31 @@ class Browser:
 
 def capture(args):
     web_url(args.url)
+    button = getattr(args, "tap_button", None)
+    expected = getattr(args, "expect_text", None)
+    if any(value is not None and not value.strip() for value in (button, expected)):
+        raise PhoneError("Supply a nonempty button name or expected text.")
     browser = Browser()
     try:
         data, meta = browser.request("new", url=args.url, profile=args.profile, landscape=args.landscape)
-        return {
+        if button:
+            data, meta = browser.request("tap-button", name=button)
+        if expected:
+            data, meta = browser.request("expect-text", text=expected)
+        result = {
             "engine": "chromium",
             **meta,
             "horizontal_overflow": meta["layout"] > meta["width"] + 1,
             "screenshot": screenshot(data, args.output),
         }
+        if button:
+            result["tapped"] = True
+        if expected:
+            result["matched"] = True
+        if getattr(args, "check_layout", False):
+            result["passed"] = (
+                meta["touch"] and meta["viewport"] == meta["width"] and not result["horizontal_overflow"]
+            )
+        return result
     finally:
         browser.close()

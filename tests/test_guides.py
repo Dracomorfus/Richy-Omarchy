@@ -75,3 +75,83 @@ class GuideChecks(unittest.TestCase):
             path.write_text("[Desktop Entry]\nType=Application\nName=Example\nExec=example\n" + extra)
             run = subprocess.run([*command[:2], path], cwd=ROOT, capture_output=True)
             self.assertEqual(json.loads(run.stdout)["status"], expected)
+
+    def test_richy_navigation(self):
+        phone = self.skill.parent / "richy-phone/SKILL.md"
+        targets = re.findall(r"\[Richy Phone\]\(([^)]+)\)", self.guide)
+        self.assertTrue(targets)
+        for link in targets:
+            self.assertEqual((self.skill / link).resolve(strict=True), phone)
+        status = shlex.split(re.search(r"`(\./richy phone status)`", self.guide)[1])
+        result = subprocess.check_output(status, cwd=ROOT, env={"XDG_DATA_HOME": str(self.fixture)})
+        self.assertEqual(json.loads(result), {"state": "uninstalled"})
+
+    def test_richy_phone(self):
+        """Exercise the documented CLI selectors on a small Settings hierarchy."""
+        import contextlib
+        import io
+        import runpy
+        from unittest.mock import patch
+
+        commands = [
+            shlex.split(line)[2:] for line in self.guide.splitlines() if line.startswith("./richy phone ")
+        ]
+        actions = [cmd for cmd in commands if cmd[0] in ("select", "expect")]
+        self.assertEqual([cmd[0] for cmd in actions], ["select", "expect", "expect", "expect"])
+        package = "com.android.settings"
+        focus = "mCurrentFocus=Window{a42 u0 com.android.settings/.Settings}"
+
+        def item(label, resource):
+            return (
+                f'<hierarchy><node package="{package}" enabled="true" clickable="true" '
+                f'text="{label}" resource-id="{resource}" bounds="[24,80][84,120]"/></hierarchy>'
+            )
+
+        screens = [
+            item("Network &amp; internet", "android:id/title"),
+            item("Network &amp; internet", "com.android.settings:id/collapsing_toolbar"),
+            item("Airplane mode", "android:id/title"),
+            item("Search Settings", "com.android.settings:id/search_bar_title"),
+        ]
+        with patch.object(sys, "path", [str(ROOT / "_tools/phone"), *sys.path]), patch.dict(sys.modules):
+            import android
+            import web
+
+            cli = runpy.run_path(str(ROOT / "_tools/phone/main.py"))["main"]
+
+            def run(cmd):
+                out = io.StringIO()
+                with (
+                    patch.object(sys, "argv", ["phone", *cmd]),
+                    patch("os.umask"),
+                    contextlib.redirect_stdout(out),
+                ):
+                    self.assertIsNone(cli())
+                return json.loads(out.getvalue())
+
+            with (
+                patch.object(android, "ready", return_value={"state": "ready"}),
+                patch.object(android, "display_state", return_value=focus),
+                patch.object(android, "adb", side_effect=screens),
+                patch.object(android, "input_event") as send,
+            ):
+                self.assertEqual(run(actions[0])["sent"], "select")
+                send.assert_called_once_with("tap", [54, 100])
+                for cmd in actions[1:]:
+                    self.assertTrue(run(cmd)["matched"])
+            web_cmd = next(cmd for cmd in commands if cmd[0] == "web" and "--tap-button" in cmd)
+            with patch.object(web, "Browser") as factory, patch.object(web, "screenshot", return_value={}):
+                request = factory.return_value.request
+                request.return_value = (
+                    b"image",
+                    {"layout": 360, "width": 360, "viewport": 360, "touch": True},
+                )
+                self.assertTrue(run(web_cmd)["passed"])
+                self.assertEqual(
+                    [(c.args[0], c.kwargs) for c in request.call_args_list],
+                    [
+                        ("new", {"url": "demo", "profile": "compact", "landscape": False}),
+                        ("tap-button", {"name": "Save trail"}),
+                        ("expect-text", {"text": "Trail saved"}),
+                    ],
+                )

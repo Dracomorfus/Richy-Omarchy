@@ -49,7 +49,7 @@ Run the following commands from inside the checkout. Review the source before ac
 | Check | What success looks like |
 | --- | --- |
 | Configuration | `"configured": true` and `"problems": []`. The separate `desktop_missing` list matters for the optional desktop installer. |
-| Skills | Six names, including `omarchy`, `richy-navigation` and `show-me`. |
+| Skills | Seven names, including `richy-navigation`, `richy-phone` and `show-me`. |
 | Local tests | The command exits successfully with `"failures": {}` and `"mode": "offline"`. The `report` field gives the local JSON path. |
 
 Offline checks use fixtures. They don't publish traces or issues, open browser windows or operate a Windows guest. See [Troubleshooting](#troubleshooting) if any check fails.
@@ -188,11 +188,17 @@ Use **Richy Phone** to install an APK in Android 16, test a local website with t
 ./richy phone
 ```
 
+Ask [Richy Phone](.agents/skills/richy-phone/SKILL.md) to test a flow, for example “Use $richy-phone to save the trail on the compact demo, verify the result and show me the screenshot.” You can run the same touch test directly.
+
+```bash
+./richy phone web demo --profile compact --tap-button 'Save trail' --expect-text 'Trail saved' --check-layout
+```
+
 The [phone setup and testing guide](_tools/phone/CONTEXT.md) covers packages, KVM, APK installation, local web servers and troubleshooting. Android uses an x86_64 AOSP image without the Play Store. The browser runs in a temporary Chromium profile. Neither engine runs iOS apps.
 
 ## Use the AI workflow
 
-The [workspace map](CONTEXT.md) routes each task. [AGENTS.md](AGENTS.md) explains how Richy chooses tools, tests changes and records a handoff. Use the [Omarchy skill](.agents/skills/omarchy/SKILL.md) for the host desktop. The [Windows navigation skill](.agents/skills/richy-navigation/SKILL.md) and [guest tester](tests/by_use/README.md) are for a separate Windows VM.
+The [workspace map](CONTEXT.md) routes each task. [AGENTS.md](AGENTS.md) explains how Richy chooses tools, tests changes and records a handoff. Use the [Omarchy skill](.agents/skills/omarchy/SKILL.md) for the host desktop. [Richy Navigation](.agents/skills/richy-navigation/SKILL.md) routes work to the intended device. Use the [guest tester](tests/by_use/README.md) for a separate Windows VM.
 
 | Try asking Richy | What happens |
 | --- | --- |

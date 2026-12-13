@@ -130,13 +130,18 @@ def identify():
     return valid[reply[0]]
 
 
-def focused(displays, package=None):
+def foreground(displays):
     line = next((row for row in displays.splitlines() if "mCurrentFocus=" in row), "")
     # Android may expose this temporary Settings screen before the launcher is usable.
     if ".FallbackHome" in line:
-        return False
+        return None
     match = re.search(r"mCurrentFocus=Window\{[a-fA-F0-9]+ u0 ([a-zA-Z0-9_.]+)/", line)
-    return bool(match and (package is None or match[1] == package))
+    return match[1] if match else None
+
+
+def focused(displays, package=None):
+    owner = foreground(displays)
+    return bool(owner and (package is None or owner == package))
 
 
 def display_state():
@@ -153,10 +158,12 @@ def state():
         return {"state": "stopped"}
     profile = identify()
     try:
-        ready = adb("shell", "getprop", "sys.boot_completed", timeout=5) == "1" and focused(display_state())
+        booted = adb("shell", "getprop", "sys.boot_completed", timeout=5) == "1"
+        owner = foreground(display_state()) if booted else None
     except PhoneError:
-        ready = False
-    return {"profile": profile, "serial": SERIAL, "state": "ready" if ready else "booting"}
+        booted, owner = False, None
+    status = "ready" if owner else ("blocked" if booted else "booting")
+    return {"profile": profile, "serial": SERIAL, "state": status, "foreground": owner}
 
 
 def start(profile, window=False, timeout=300):
@@ -245,7 +252,10 @@ def stop():
 def ready():
     current = state()
     if current["state"] != "ready":
-        raise PhoneError("Start a Richy phone and wait for the Android home screen first.")
+        raise PhoneError(
+            "No usable Android window. Check ./richy phone status and, if running, "
+            "./richy phone screenshot --diagnostic."
+        )
     return current
 
 
@@ -292,14 +302,16 @@ def install(path):
     return {"installed": path.name, "serial": SERIAL}
 
 
-def open_app(package):
+def open_app(package, *, root=False):
     if not re.fullmatch(r"[A-Za-z][\w]*(?:\.[A-Za-z][\w]*)+", package, re.ASCII):
         raise PhoneError("Supply an Android package name.")
     ready()
     activity = adb("shell", "cmd", "package", "resolve-activity", "--brief", package).splitlines()
     if not activity or not re.fullmatch(re.escape(package) + r"/[a-zA-Z0-9_.$]+", activity[-1]):
         raise PhoneError("The package has no launcher activity.")
-    result = adb("shell", "am start -W -n " + shlex.quote(activity[-1]), timeout=35)
+    # The dedicated Settings check needs its main screen even after a search task.
+    flags = "--activity-clear-top " if root else ""
+    result = adb("shell", "am start -W " + flags + "-n " + shlex.quote(activity[-1]), timeout=35)
     if "Status: ok" not in result:
         raise PhoneError("Android did not confirm the launch.")
     return {"package": package, "state": "launched"}
@@ -324,7 +336,7 @@ def settings_rendered(dump):
 def smoke():
     current = ready()
     try:
-        open_app("com.android.settings")
+        open_app("com.android.settings", root=True)
         time.sleep(1)
         activity = adb("shell", "dumpsys", "activity", "activities")
         if not re.search(
@@ -339,7 +351,13 @@ def smoke():
         if not focused(display_state(), "com.android.settings"):
             raise PhoneError("Settings lost focus while capturing evidence.")
         shot = screenshot(data)
-        return dict(current, app="com.android.settings", screenshot=shot, passed=True)
+        return dict(
+            current,
+            foreground="com.android.settings",
+            app="com.android.settings",
+            screenshot=shot,
+            passed=True,
+        )
     finally:
         if focused(display_state(), "com.android.settings"):
             input_event("key", ["home"])

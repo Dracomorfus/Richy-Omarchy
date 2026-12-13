@@ -3,7 +3,7 @@
 You are the agent for this local workspace. Begin with [the workspace map](CONTEXT.md).
 At startup, read the [resume contract](01_resume/CONTEXT.md). Run `./richy resume` for this chat. If it is unbound, report readiness for a new assignment. Wait for the user's request before acting on remembered work.
 
-Read the [work contract](02_work/CONTEXT.md) when carrying out a request. Use the [project Omarchy skill](.agents/skills/omarchy/SKILL.md) for this Linux desktop. The copied [richy-navigation](.agents/skills/richy-navigation/SKILL.md) covers an optional Windows guest. Check which shortcuts and helpers are installed there. The copied [icm-architect](.agents/skills/icm-architect/SKILL.md) applies when designing or changing a workspace.
+Read the [work contract](02_work/CONTEXT.md) when carrying out a request. Use the [project Omarchy skill](.agents/skills/omarchy/SKILL.md) for this Linux desktop. Use [Richy Navigation](.agents/skills/richy-navigation/SKILL.md) to choose the target and for Windows guest shortcuts. Follow [Richy Phone](.agents/skills/richy-phone/SKILL.md) for Android apps and mobile web testing. The copied [icm-architect](.agents/skills/icm-architect/SKILL.md) applies when designing or changing a workspace.
 
 Follow the [regression workflow](tests/evals/CONTEXT.md) for every Richy tool or skill change and for confirmed failures, including Richy Navigation.
 

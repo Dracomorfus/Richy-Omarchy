@@ -6,7 +6,7 @@ Before asking permission, check whether the request already covers the action an
 
 In the main Richy Terminal chat, run `./richy attention question` immediately before asking a question that needs the user's answer, including a structured input prompt. After verifying the requested outcome and recording any handoff, run `./richy attention done` as the last tool call before reporting completion. Startup readiness, progress updates, worker results, and blocked work do not signal completion.
 
-For Omarchy use the [project skill](../.agents/skills/omarchy/SKILL.md), native files, and documented app commands. Its [step review](../.agents/skills/omarchy/step-review.md) identifies what Richy can run and what needs judgment. For the Windows guest use the copied richy-navigation skill inside its original Windows context. Verify the machine and target from available context before UI actions.
+For Omarchy use the [project skill](../.agents/skills/omarchy/SKILL.md), native files, and documented app commands. Its [step review](../.agents/skills/omarchy/step-review.md) identifies what Richy can run and what needs judgment. Use [Richy Navigation](../.agents/skills/richy-navigation/SKILL.md) to choose between the host, Windows guest and Richy Phone. Windows shortcuts apply only inside that guest. Verify the machine and target from available context before UI actions.
 
 | When | Use |
 | --- | --- |
@@ -14,7 +14,7 @@ For Omarchy use the [project skill](../.agents/skills/omarchy/SKILL.md), native 
 | Rank recurring test failures, file confirmed regressions or measure issue recovery | [Issue evidence and filing](../tests/evals/regression.md#track-regressions-by-issue) |
 | A reported failure has an uncertain cause | [Diagnosing bugs](../.agents/skills/diagnosing-bugs/SKILL.md) |
 | A Richy skill, helper, or MCP operation changes or fails | [Run and compare the regression suite](../tests/evals/CONTEXT.md) |
-| Run an Android app, test an APK or check a mobile website | [Use Richy Phone](../_tools/phone/CONTEXT.md) for Android 16 and mobile Chromium |
+| Run an Android app, test an APK or check a mobile website | [Richy Phone navigation and tests](../.agents/skills/richy-phone/SKILL.md) and [device setup](../_tools/phone/CONTEXT.md) |
 | Show me, find a file in Files, display a visual or open something for the user on Omarchy | [Use the Show Me skill](../.agents/skills/show-me/SKILL.md) and [native presentation tools](../_tools/show/CONTEXT.md) |
 | Reddit posts, public Instagram profiles or posts, or Chicago-area Facebook Marketplace listings | [Use API Anything and background Chrome on workspace 3](../_tools/marketplace/CONTEXT.md) |
 | Install, tune or test Windows on Omarchy | [Windows test desktop and guest setup](../_tools/windows/CONTEXT.md) |
