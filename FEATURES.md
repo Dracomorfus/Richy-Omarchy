@@ -21,6 +21,8 @@ Start with the public clone on Omarchy. You can check the installation, list the
 
 | Keys | Where | Result |
 | --- | --- | --- |
+| **Super + backtick** | Optional [drop-down installer](README.md#desktop-and-voice) with explicit Quake replacement | Shows or hides a half-height panel connected to the same chat. Choose a different key to keep Quake. |
+| **Your terminal shortcut** | Optional `--terminal-shortcut` | Focuses or opens the regular Richy Terminal. Conflicts are checked before installation. |
 | **F8** | Richy Terminal with [voice dependencies](README.md#desktop-and-voice) | Opens the local dictation popup. Wait for “Listening” before speaking. |
 | **Enter**, then **Enter** | Dictation, then the chat | The first press inserts the transcript as a draft. Review it before sending with the second press. |
 | **Esc** or **Ctrl+C** | Dictation popup | Cancels recording and discards the draft. |
@@ -57,17 +59,21 @@ For all three, use `./richy test-use run all`. A pending Windows case returns ex
 
 ## Deployment priorities
 
-These are proposed installer improvements. The order favors changes that simplify daily use across machines. It does not set a release date.
+**Available now.** The [desktop setup wizard](README.md#desktop-and-voice) can install the global command, workspace 1 startup, shared drop-down, configurable keyboard shortcuts and F8 speech dependencies. Preview changes with `./richy setup --desktop-plan --desktop --autostart --global-command --shortcut SUPER+ALT+Y --voice`.
+
+| Check after installation | Expected result |
+| --- | --- |
+| Run `richy skills` from another directory. | The global command lists the same seven skills. |
+| Sign in with login startup enabled. | One full-width terminal appears on workspace 1. |
+| Toggle the panel twice. | The same tmux chat stays attached across the drop-down and regular terminal. |
+| Move the drop-down from Super + backtick to a free shortcut. | The original Quake toggle works again. |
+| Use F8 to dictate a draft, then cancel another. | Neither action sends a message automatically. |
+
+**Remaining proposals.** These changes have no scheduled release date.
 
 | Priority | Proposed change | How to verify it |
 | --- | --- | --- |
-| High 1 | Add a user-level `richy` command to the selected checkout. | From another directory, open the same session and run `richy skills`. Preserve any existing command. |
-| High 2 | Add an optional **Super + backtick** drop-down that shares the terminal session. | Toggle twice on different displays. Verify the panel adapts to the screen and the chat survives. |
-| High 3 | Offer automatic Richy Terminal startup on workspace 1. | Sign in and verify one full-width terminal appears without taking focus. Disable it and verify the next login. |
-| High 4 | Offer installation of the F8 voice dependencies and local speech model. | Dictate a draft, cancel another and verify neither sends automatically. |
-| Medium 1 | Add a shortcut editor with conflict checks. | Detect an existing binding, allow another key and restore the original on removal. |
-| Medium 2 | Offer the three Windows guest shortcuts. | Test resume, memory and handoff in the guest. Verify the host bindings stay unchanged. |
-| Medium 3 | Add a desktop customization step to the setup wizard. | Preview the changes, skip them or apply them twice without duplicates. |
-| Medium 4 | Offer a persistent model preference during setup. | Start a new chat and verify the selection persists. Preserve the current Codex setting when skipped. |
+| 1 | Offer the three Windows guest shortcuts. | Test resume, memory and handoff in the guest. Verify the host bindings stay unchanged. |
+| 2 | Offer a persistent model preference during setup. | Start a new chat and verify the selection persists. Preserve the current Codex setting when skipped. |
 
 The current launcher respects the model already configured in Codex. To try the existing features, begin with the [installation checks](README.md#3-run-the-local-checks).

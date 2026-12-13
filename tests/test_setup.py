@@ -206,3 +206,153 @@ class Setup(unittest.TestCase):
         desktop.write_text("unrelated launcher\n")
         self.assertIn("Keeping existing", self.cli("--non-interactive", "--desktop", ok=False))
         self.assertEqual(desktop.read_text(), "unrelated launcher\n")
+
+    def isolated_desktop(self):
+        for command in onboarding.install_desktop.REQUIRED:
+            if command != "desktop-file-validate":
+                self.shim(command, 'echo "$0 $*" >> "$HOME/commands"')
+        config = self.home / ".config/hypr/hyprland.lua"
+        config.parent.mkdir(parents=True)
+        config.write_text("-- Personal configuration\n")
+        self.shim("hyprctl", """case "$*" in
+  "configerrors")
+    if test -f "$HOME/fail" && grep -q 'BEGIN Richy' "$HOME/.config/hypr/hyprland.lua"; then echo broken; fi ;;
+  "-j binds")
+    if grep -q 'Toggle Richy drop-down' "$HOME/.config/hypr/hyprland.lua"; then
+      echo '[{"description":"Toggle Richy drop-down","keycode":49,"modmask":64}]'
+    else
+      echo '[{"description":"Toggle Quake console","keycode":49,"modmask":64},{"description":"Set reminder","key":"R","modmask":68}]'
+    fi ;;
+  "reload") echo reload >> "$HOME/commands" ;;
+  *) exit 1 ;;
+esac""")
+        self.env["PATH"] = str(self.home / ".local/bin") + ":" + self.env["PATH"]
+        return config
+
+    def test_command_forwards_outside_checkout_and_protects_other_launchers(self):
+        link = self.home / ".local/bin/richy"
+        self.cli("--non-interactive", "--global-command")
+        self.assertEqual(link.resolve(), self.tools / "terminal")
+        run = subprocess.run([link, "--help"], cwd=self.home, env=self.env,
+                             capture_output=True, text=True, check=True)
+        self.assertIn("test-use", run.stdout)
+        self.cli("--non-interactive", "--global-command")
+        self.cli("--non-interactive", "--no-global-command")
+        self.assertFalse(link.is_symlink())
+        link.write_text("personal command\n")
+        for mode in ["--global-command", "--no-global-command"]:
+            self.assertIn("Keeping existing", self.cli("--non-interactive", mode, ok=False))
+        self.assertEqual(link.read_text(), "personal command\n")
+
+    def test_preview_and_shortcut_conflicts_do_not_write(self):
+        config = self.isolated_desktop()
+        for args, marker in [
+                (["--dropdown"], "Quake"),
+                (["--shortcut", "CTRL+SUPER+R"], "Set reminder"),
+                (["--shortcut", "super+y", "--terminal-shortcut", "SUPER+Y"], "different"),
+                (["--shortcut", "shift+F4"], "Use SUPER"),
+                (["--shortcut", 'SUPER+R");print(1)'], "Use SUPER"),
+                (["--shortcut", "SUPER+Y", "--replace-quake"], "only")]:
+            self.assertIn(marker, self.cli("--non-interactive", *args, ok=False))
+        preview = json.loads(self.cli("--desktop-plan", "--dropdown", "--replace-quake",
+                                      "--autostart", "--global-command", "--voice"))
+        self.assertTrue(preview["voice_install"])
+        self.assertTrue(preview["autostart"])
+        self.assertEqual(preview["shortcut"], "SUPER+GRAVE")
+        self.assertEqual(config.read_text(), "-- Personal configuration\n")
+        for path in [self.settings, self.home / ".local", self.home / "commands"]:
+            self.assertFalse(path.exists())
+
+    def test_login_dropdown_repeat_and_restore_user_configuration(self):
+        config = self.isolated_desktop()
+        args = ["--non-interactive", "--dropdown", "--replace-quake", "--autostart"]
+        self.cli(*args)
+        once = config.read_text()
+        self.assertIn('o.rebind("SUPER + code:49"', once)
+        self.assertIn('workspace = "1 silent"', once)
+        self.assertIn('mode = "maximized"', once)
+        self.assertIn("start richy-terminal.service", once)
+        self.assertIn('special:richy', once)
+        self.cli(*args)
+        self.assertEqual(once, config.read_text())
+        self.assertEqual((self.home / "commands").read_text().splitlines().count("reload"), 1)
+        self.cli("--non-interactive", "--no-autostart")
+        self.assertNotIn("exec_on_start", config.read_text())
+        self.assertEqual(json.loads(self.cli("--check"))["desktop_options"]["shortcut"], "SUPER+GRAVE")
+        config.write_text(config.read_text() + "-- Added later\n")
+        self.cli("--non-interactive", "--no-dropdown")
+        self.assertEqual(config.read_text(), "-- Personal configuration\n-- Added later\n")
+
+    def test_failed_reload_rolls_back_config_and_link(self):
+        config = self.isolated_desktop()
+        (self.home / "fail").touch()
+        result = self.cli("--non-interactive", "--autostart", "--global-command", ok=False)
+        self.assertIn("configuration errors", result)
+        self.assertEqual(config.read_text(), "-- Personal configuration\n")
+        self.assertFalse((self.home / ".local/bin/richy").is_symlink())
+        self.assertFalse((self.home / ".local/share/richy/desktop-options.json").exists())
+
+    def test_edited_block_preserved(self):
+        config = self.isolated_desktop()
+        self.cli("--non-interactive", "--autostart")
+        changed = config.read_text().replace("1 silent", "7 silent")
+        config.write_text(changed)
+        self.assertIn("Keeping edited", self.cli("--non-interactive", "--no-autostart", ok=False))
+        self.assertEqual(config.read_text(), changed)
+
+    def test_guided_desktop_chooses_alternate_and_skips_optional_downloads(self):
+        config = self.isolated_desktop()
+        with patch.object(onboarding, "ROOT", self.repo), patch.object(onboarding, "offer_login"), \
+                patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
+                patch.object(sys, "argv", ["setup"]), patch.object(onboarding.os, "umask"), \
+                patch.object(onboarding, "doctor", return_value=0), patch.dict("os.environ", self.env, clear=True), \
+                patch("builtins.input", side_effect=["none", "n", "y", "y", "y", "y", "", "n",
+                                                    "super+alt+y", "super+alt+r", "n", "n"]), \
+                patch.object(onboarding.desktop_options, "reload_config"), \
+                patch.object(onboarding.desktop_options.voice_setup, "install") as voice:
+            self.assertEqual(onboarding.main(), 0)
+        voice.assert_not_called()
+        self.assertIn('o.bind("SUPER + ALT + Y"', config.read_text())
+        self.assertIn('o.bind("SUPER + ALT + R"', config.read_text())
+        self.assertNotIn("o.rebind", config.read_text())
+        self.assertTrue((self.home / ".local/bin/richy").is_symlink())
+
+    def test_voice_rejects_corrupt_model_before_unpack(self):
+        voice = onboarding.desktop_options.voice_setup
+        archive = self.home / "bad.zip"
+        archive.write_bytes(b"bad archive")
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            voice.extract(archive, self.home)
+        self.assertFalse((self.home / voice.MODEL).exists())
+
+    def test_voice_setup_installs_only_missing_packages_then_reuses_model(self):
+        voice = onboarding.desktop_options.voice_setup
+        voice_dir = self.home / ".local/share/richy-voice"
+        (voice_dir / voice.MODEL).mkdir(parents=True)
+        (voice_dir / "venv").mkdir()
+        available = set()
+        def package(cmd, **kwargs):
+            self.assertEqual(cmd, ["omarchy", "pkg", "add", "libpulse"])
+            available.add("parec")
+        with patch.dict("os.environ", self.env, clear=True), \
+                patch.object(voice.shutil, "which", side_effect=lambda c: c in available), \
+                patch.object(voice.subprocess, "run", side_effect=package) as install, \
+                patch.object(voice, "check") as probe, patch("builtins.print"):
+            voice.install()
+            voice.install()
+            install.assert_called_once()
+            self.assertEqual(probe.call_count, 2)
+        self.assertEqual(sorted(x.name for x in voice_dir.iterdir()), sorted(["venv", voice.MODEL]))
+
+    def test_desktop_options_cannot_run_from_read_only_check(self):
+        for args in (["--check", "--voice"], ["--verify", "--dropdown"],
+                     ["--desktop-plan", "--tracker", "github"]):
+            self.cli(*args, ok=False)
+        self.assertFalse(self.settings.exists())
+
+    def test_physical_codes_and_symbolic_conflicts(self):
+        helper = onboarding.desktop_options
+        self.assertEqual(helper.chord("shift+super+backtick"), "SUPER+SHIFT+GRAVE")
+        self.assertTrue(helper.matches({"modmask": 65, "keycode": 49}, "SUPER+SHIFT+GRAVE"))
+        self.assertTrue(helper.matches({"modmask": 64, "keycode": 27}, "SUPER+R"))
+        self.assertFalse(helper.matches({"modmask": 64, "key": "R", "submap": "resize"}, "SUPER+R"))

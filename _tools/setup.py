@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 sys.dont_write_bytecode = True
 import connections
+import desktop_options
 import install_desktop
 import worker_github
 
@@ -104,6 +105,7 @@ def doctor(settings, online):
     result = {"configured": connections.settings_file(ROOT).is_file(),
               "tracker": settings["tracker"], "langfuse": settings["langfuse"],
               "desktop_missing": [c for c in install_desktop.REQUIRED if not shutil.which(c)],
+              "desktop_options": desktop_options.status(ROOT),
               "social_installed": (SOCIAL / "node_modules/api-anything/package.json").is_file(),
               "problems": problems}
     result.update({k: settings[k] for k in ("slots", "project") if k in settings})
@@ -182,14 +184,21 @@ def main():
     parser.add_argument("--langfuse", choices=("on", "off"), help="on installs the pinned SDK using uv")
     parser.add_argument("--social", action="store_true", help="install the locked MCP dependencies using npm")
     parser.add_argument("--desktop", action="store_true", help="install the Omarchy launcher and attention watcher")
+    desktop_options.arguments(parser)
     args = parser.parse_args()
     if args.first_run and connections.settings_file(ROOT).exists():
         return 0
     settings = connections.read(ROOT)
-    if args.check or args.verify:
-        if (args.tracker or args.langfuse or args.social or args.desktop or args.auto_file
+    if args.check or args.verify or args.desktop_plan:
+        if (args.tracker or args.langfuse or args.social or args.auto_file
+                or (not args.desktop_plan and desktop_options.requested(args))
                 or args.project is not None or args.slots is not None):
             parser.error("Use a separate setup command to make changes.")
+        if args.desktop_plan:
+            if args.check or args.verify or args.first_run:
+                parser.error("Use --desktop-plan separately.")
+            desktop_options.configure(ROOT, args)
+            return 0
         return doctor(settings, args.verify)
     os.umask(0o077)
     interactive = not args.non_interactive
@@ -263,11 +272,15 @@ def main():
         if enabled:
             ensure_langfuse(interactive)
         data["langfuse"] = enabled
+    custom = desktop_options.requested(args)
+    guided = interactive and not custom and yes("Install Richy Terminal and enable desktop attention signals?")
+    if guided:
+        args.desktop = True
+    if custom or guided:
+        desktop_options.configure(ROOT, args, yes if guided else None)
     connections.save(ROOT, data)
     if args.social or (interactive and yes("Install API Anything and MCP dependencies with npm?")):
         subprocess.run(["npm", "ci", "--ignore-scripts", "--prefix", SOCIAL], check=True)
-    if args.desktop or (interactive and yes("Install Richy Terminal and enable desktop attention signals?")):
-        install_desktop.install(ROOT)
     probe = interactive and (data["langfuse"] or data["tracker"] != "none") and yes(
         "Verify the enabled connections now without posting comments or traces?", True)
     print("For optional Android or mobile web testing, run ./richy phone check.")

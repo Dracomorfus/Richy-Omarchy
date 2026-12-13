@@ -9,7 +9,7 @@ REQUIRED = ("codex", "tmux", "omarchy", "omarchy-launch-tui", "xdg-terminal-exec
             "hyprctl", "systemctl", "desktop-file-validate")
 
 
-def install(root):
+def plan(root):
     missing = [name for name in REQUIRED if not shutil.which(name)]
     if missing:
         raise ValueError("Missing desktop commands: " + ", ".join(missing))
@@ -36,6 +36,11 @@ Keywords=Richy;ICM;Agent;Voice;Skills;
     for path, text in files.items():
         if os.path.lexists(path) and (path.is_symlink() or not path.is_file() or path.read_text() != text):
             raise ValueError(f"Keeping existing {path}. Review it before installing the new launcher.")
+    return link, desktop, files
+
+
+def install(root):
+    link, desktop, files = plan(root)
     link.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not link.is_symlink():
         link.symlink_to(root, target_is_directory=True)

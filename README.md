@@ -2,18 +2,18 @@
 
 **A Codex workspace for Omarchy that remembers where each chat left off.** Ask Richy to find a file, display a chart, coordinate a code change or test an app on Windows, Android or mobile Chromium.
 
-**[Explore features and shortcuts](FEATURES.md)** · [See all seven skills](FEATURES.md#the-seven-skills) · [Review proposed deployment improvements](FEATURES.md#deployment-priorities)
+**[Explore features and shortcuts](FEATURES.md)** · [See all seven skills](FEATURES.md#the-seven-skills) · [Review deployment priorities](FEATURES.md#deployment-priorities)
 
 ## What’s included
 
 | Available after local setup | Optional integrations |
 | --- | --- |
-| Per-chat checkpoints, sourced task memory and local regression checks | Codex chat, a desktop launcher, completion signals and F8 dictation with a local voice model |
+| Per-chat checkpoints, sourced task memory and local regression checks | Codex chat, login on workspace 1, a shared drop-down, configurable shortcuts and local F8 dictation |
 | Seven project skills for desktop tasks, navigation, testing and development | Native file previews, interactive reports, background browsing and public social searches |
 | Test results, run comparisons and recurring failure reports | Git worktrees for shared workers, GitHub Issues and Projects, Linear and Langfuse |
 | A single test workflow with separate results for each target | Android 16, mobile Chromium and an interactive Windows VM tester |
 
-**Quick keys.** In Richy Terminal, use **Ctrl+B**, then **D** to detach. With [voice setup](#desktop-and-voice), **F8** starts dictation, **Enter** inserts a draft and **Esc** cancels. The [shortcut guide](FEATURES.md#keyboard-shortcuts) distinguishes Richy controls from Omarchy and Windows bindings.
+**Quick keys.** Optionally [install Super + backtick or choose another shortcut](#desktop-and-voice) to toggle Richy. In Richy Terminal, use **Ctrl+B**, then **D** to detach. With [voice setup](#desktop-and-voice), **F8** starts dictation, **Enter** inserts a draft and **Esc** cancels. The [shortcut guide](FEATURES.md#keyboard-shortcuts) distinguishes Richy controls from Omarchy and Windows bindings.
 
 ## Get started
 
@@ -170,9 +170,43 @@ Run `./richy setup --verify` to check access. When ready to send results, run `.
 
 ### Desktop and voice
 
-Run `./richy setup --non-interactive --desktop` in Omarchy to install the launcher and enable completion signals. Questions and completion signals can bring Richy Terminal forward. Press any key to dismiss the green check. To stop the watcher, run `systemctl --user disable --now richy-attention.path`.
+Run `./richy setup` inside Omarchy and choose **Install Richy Terminal** for the guided desktop options. Use one checkout per account. The menu launcher and attention watcher can bring the terminal forward for questions and show a green check when work finishes. Press any key to dismiss it.
 
-Optional F8 dictation needs `parec`, a Python environment with Vosk at `~/.local/share/richy-voice/venv` and the `vosk-model-small-en-us-0.15` model under `~/.local/share/richy-voice/`. After configuring these separately, press F8, speak after the listening message, then press Enter to insert the draft or Esc to discard it. Review before sending.
+All extras are optional. Run these commands from inside your chosen checkout. **Super + backtick** normally toggles Omarchy’s Quake console. To keep Quake, choose another shortcut, for example **Super + Alt + Y**. Preview checks your actual bindings before changing anything.
+
+```bash
+./richy setup --desktop-plan --desktop --global-command --autostart --shortcut SUPER+ALT+Y --voice
+./richy setup --non-interactive --desktop --global-command --autostart --shortcut SUPER+ALT+Y --voice
+./richy setup --check
+```
+
+To give Richy **Super + backtick** instead, explicitly replace just the default Quake toggle. The following command works both for a new drop-down and when switching from another key.
+
+```bash
+./richy setup --non-interactive --dropdown --replace-quake
+```
+
+| Option | What changes |
+| --- | --- |
+| `--desktop` | Adds **Richy Terminal** to the app menu and enables the user-level attention watcher. The drop-down, regular terminal shortcut and login startup include this integration. |
+| `--global-command` | Links `~/.local/bin/richy` to this checkout’s launcher. Put `~/.local/bin` on your PATH. Run `richy` to attach to the shared chat, or `richy skills` from another folder. Existing commands are protected. |
+| `--autostart` | At the next Omarchy login, opens Richy full-width on workspace 1 without requesting focus. Run `richy terminal-width` there to check the window if you installed the global command. |
+| `--dropdown` or `--shortcut SUPER+ALT+Y` | Toggles a top-centered half-height panel attached to the same tmux session. A custom chord enables the panel. Use `--dropdown --replace-quake` for the default backtick binding on a stock system. |
+| `--terminal-shortcut SUPER+ALT+R` | Assigns a separate key to focus or open the regular Richy terminal. Use `off` to clear it. |
+| `--voice` | Installs missing system tools and local dictation dependencies, then tests a recognizer with silence. |
+
+**Keyboard choices.** Choose SUPER, CTRL or ALT, optionally add SHIFT, then one letter, digit, F1–F12, SPACE, TAB, RETURN or GRAVE. Use `+` between keys. GRAVE denotes the physical backtick key. The installer checks active Hyprland bindings, reports conflicts and refuses duplicate shortcuts. Only the stock Quake toggle can be replaced explicitly. F8 stays inside Richy Terminal.
+
+**Voice setup.** The [installer](_tools/voice_setup.py) uses `omarchy pkg add` for missing libpulse (parec), uv or curl. Omarchy may ask for administrator authentication. It creates a private Python environment with Vosk and downloads the [small US English model](https://alphacephei.com/vosk/models) (about 40 MB) to `~/.local/share/richy-voice/`. The download is checksum-checked. Existing installations are reused and tested. In Richy Terminal, press **F8**, wait for “Listening”, speak and press **Enter** to insert a draft. Review it before pressing **Enter** again to send. **Esc** cancels recording.
+
+**Change or undo.** Omitted options keep their current values. Setup stores options under `~/.local/share/richy/`, appends a marked block to the user’s `hypr/hyprland.lua`, reloads Hyprland and checks for errors. It preserves unrelated configuration and refuses to overwrite an edited block. Detach the drop-down with **Ctrl+B**, then **D** before removing its shortcut. Run these commands from the checkout to remove the bindings, login action and global command.
+
+```bash
+./richy setup --non-interactive --no-dropdown --terminal-shortcut off --no-autostart --no-global-command
+./richy setup --check
+```
+
+Removing the override lets Omarchy handle the Quake shortcut again. Existing windows, the launcher and downloaded voice files remain. To stop the attention watcher separately, run `systemctl --user disable --now richy-attention.path`. If you have a hand-configured installation, review its launchers and keybindings before enabling these options.
 
 ## Windows test environment
 
