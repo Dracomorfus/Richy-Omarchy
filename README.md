@@ -1,6 +1,21 @@
 # Richy for Omarchy
 
-**A Codex workspace that remembers where you left off.** Ask Richy to find a file, display a chart or work through a code change. Each chat gets its own checkpoint. A local test suite checks the tools and skills you rely on. For larger changes, you can coordinate workers in separate Git worktrees.
+**A Codex workspace for Omarchy that remembers where each chat left off.** Ask Richy to find a file, display a chart, coordinate a code change or test an app on Windows, Android or mobile Chromium.
+
+**[Explore features and shortcuts](FEATURES.md)** · [See all seven skills](FEATURES.md#the-seven-skills) · [Review proposed deployment improvements](FEATURES.md#deployment-priorities)
+
+## What’s included
+
+| Available after local setup | Optional integrations |
+| --- | --- |
+| Per-chat checkpoints, sourced task memory and local regression checks | Codex chat, a desktop launcher, completion signals and F8 dictation with a local voice model |
+| Seven project skills for desktop tasks, navigation, testing and development | Native file previews, interactive reports, background browsing and public social searches |
+| Test results, run comparisons and recurring failure reports | Git worktrees for shared workers, GitHub Issues and Projects, Linear and Langfuse |
+| A single test workflow with separate results for each target | Android 16, mobile Chromium and an interactive Windows VM tester |
+
+**Quick keys.** In Richy Terminal, use **Ctrl+B**, then **D** to detach. With [voice setup](#desktop-and-voice), **F8** starts dictation, **Enter** inserts a draft and **Esc** cancels. The [shortcut guide](FEATURES.md#keyboard-shortcuts) distinguishes Richy controls from Omarchy and Windows bindings.
+
+## Get started
 
 [First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Test by use](#test-by-use) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
 
