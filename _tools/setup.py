@@ -271,6 +271,7 @@ def main():
     probe = interactive and (data["langfuse"] or data["tracker"] != "none") and yes(
         "Verify the enabled connections now without posting comments or traces?", True)
     print("Preferences saved for this clone. Review the recovery hook in Codex /hooks.")
+    print("For an optional Windows test desktop run ./richy windows check and see _tools/windows/CONTEXT.md.")
     print("Run ./richy regress --offline for local checks or ./richy setup --verify to test connections.")
     return doctor(data, probe)
 

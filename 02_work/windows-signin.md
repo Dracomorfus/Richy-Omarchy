@@ -1,6 +1,6 @@
 # Check a Windows guest after sleep
 
-This is optional. Confirm the user has a VM and identify its viewer, console and shared folder before using the [Windows tester](../tests/by_use/README.md). Richy runs on the host without a VM.
+Start with the [Windows setup and recovery guide](../_tools/windows/CONTEXT.md#recovery). Confirm the user has a VM and identify its viewer, console and shared folder before using the [Windows tester](../tests/by_use/README.md). Richy runs on the host without a VM.
 
 1. Check the guest power state in its VM manager. If the VM pauses when hidden, make the viewer visible and check again.
 2. Compare the remote desktop with the VM console. A drawn frame can be stale. Look for an active desktop or an actionable sign-in prompt. Let the user handle credentials.

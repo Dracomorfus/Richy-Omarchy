@@ -1,0 +1,28 @@
+#!/bin/bash
+set -eu
+cd -- "$(dirname -- "$(realpath -- "$0")")"
+unit=richyvm-windows-viewer.service
+if [[ ${1:-} == --service ]]; then
+    runtime="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE"
+    exec 9>"$runtime/richyvm-launch.lock"
+    flock -n 9 || exit 0
+    export RICHYVM_READY_FILE="$runtime/richyvm-viewer-ready"
+    rm -f -- "$RICHYVM_READY_FILE" "$runtime/richyvm-paused-session.json"
+    systemctl --user try-restart richyvm-workspace-pause.service
+    if [[ -f boost ]]; then ./startup-power "$$" </dev/null 9>&- & fi
+    ./branding/show-cover "$$" </dev/null 9>&- &
+    export PATH="$PWD/bin:$PATH"
+    exec /usr/bin/omarchy-windows-vm launch --keep-alive
+fi
+if [[ ${1:-} != --recover ]]; then
+    address=$(hyprctl -j clients | jq -r 'first(.[] | select(.class=="xfreerdp" and .title=="Windows VM - Omarchy" and .mapped) | .address) // empty')
+    if [[ $address =~ ^0x[0-9a-fA-F]+$ ]]; then
+        hyprctl eval "hl.dispatch(hl.dsp.focus({ window = \"address:$address\" }))"
+        exit
+    fi
+fi
+hyprctl eval 'hl.dispatch(hl.dsp.focus({ workspace = "5" }))'
+if [[ ${1:-} == --recover ]]; then
+    exec systemctl --user restart "$unit"
+fi
+exec systemctl --user start "$unit"

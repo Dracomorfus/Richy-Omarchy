@@ -128,7 +128,7 @@ class Navigation(unittest.TestCase):
         steps = argv[argv.index("--steps") + 1]
         self.assertIn("exact directory", steps)
         self.assertIn("If denied, report blocked and stop", steps)
-        self.assertIn("no Richy.cmd", steps)
+        self.assertIn("Richy.cmd controls -WindowId", steps)
         self.assertIn("Alt+D", steps)
         self.assertIn(navigation.SKILL.read_text(), steps)
         self.assertNotIn(argv[argv.index("--expect") + 1], steps)
@@ -151,11 +151,12 @@ class Navigation(unittest.TestCase):
         self.assertLess(guide.index("Richy.cmd windows"), guide.index("Richy.cmd controls"))
         receipt = dict(task=navigation.task(), expected="Richy-000000000000")
         good = dict(task=navigation.task(), case_id="a", observation=receipt["expected"],
-                    actions=["Explorer path", "Notepad visible line"], status="pass")
+                    actions=["Explorer path", "Richy.cmd controls passed", "Notepad visible line"], status="pass")
         self.assertEqual(navigation.classify("a", receipt, good), "pass")
         for update, expected in [
             (dict(status="blocked"), "blocked"), (dict(status="pending"), "pending"),
             (dict(task="unrelated"), "unverified"), (dict(case_id="b"), "unverified"),
-            (dict(actions=["read file"]), "unverified"), (dict(observation="old"), "fail")
+            (dict(actions=["read file"]), "unverified"),
+            (dict(actions=["Explorer", "Richy.cmd controls failed", "Notepad"]), "unverified"), (dict(observation="old"), "fail")
         ]:
             self.assertEqual(navigation.classify("a", receipt, good | update), expected)

@@ -1,0 +1,26 @@
+#!/usr/bin/bash
+# Optional, runtime-only scheduling preference for the active Omarchy guest.
+set -eu
+export PATH=/usr/bin:/bin
+[[ $EUID == 0 ]] || { echo 'Run with sudo.' >&2; exit 2; }
+info=$(/usr/bin/docker --host unix:///run/docker.sock container inspect --format '{{.Id}} {{.State.Status}}' omarchy-windows)
+read -r id status <<< "$info"
+[[ "$id" =~ ^[a-f0-9]{64}$ && "$status" == running ]] || { echo 'Start Windows first.' >&2; exit 1; }
+unit="docker-$id.scope"
+systemctl is-active --quiet "$unit"
+current=$(systemctl show -p CPUWeight --value "$unit")
+case ${1:-} in
+  lower)
+    case "$current" in
+      '[not set]'|''|18446744073709551615) systemctl set-property --runtime "$unit" CPUWeight=20 ;;
+      20) echo 'Already running at weight 20.' ;;
+      *) echo 'Keeping the existing custom CPU weight.' >&2; exit 1 ;;
+    esac
+    ;;
+  reset)
+    [[ "$current" == 20 ]] || { echo 'The weight is not 20. No change.' >&2; exit 1; }
+    systemctl set-property --runtime "$unit" CPUWeight=
+    ;;
+  *) echo 'Choose lower or reset.' >&2; exit 2 ;;
+esac
+systemctl show "$unit" -p CPUWeight

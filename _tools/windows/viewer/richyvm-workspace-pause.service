@@ -1,0 +1,15 @@
+[Unit]
+Description=Pause hidden Richy Windows test desktop in Power Saver
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+ConditionPathIsSocket=/run/richyvm-vm-pause.sock
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 %h/.local/share/richy/windows/workspace-pause.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

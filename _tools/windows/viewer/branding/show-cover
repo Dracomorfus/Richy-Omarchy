@@ -1,0 +1,7 @@
+#!/bin/sh
+# One presentation per compositor, even if both startup and reconnect request it.
+set -eu
+export RICHYVM_LAUNCH_PID="$1" RICHYVM_OLD_VIEWER="${2:-0}"
+export QS_DISABLE_FILE_WATCHER=1 QS_DISABLE_CRASH_HANDLER=1 QS_NO_RELOAD_POPUP=1
+lock="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/richyvm-cover.lock"
+exec /usr/bin/flock -n -o "$lock" /usr/bin/quickshell -n -p "$(dirname "$0")/Connect.qml"

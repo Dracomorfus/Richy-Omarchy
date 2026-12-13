@@ -34,6 +34,7 @@ def send(args):
             shutil.copyfile(args.fixture, stage / "fixture.txt")
         for name in ("test.cmd", "AGENTS.md", "result-schema.json"):
             shutil.copyfile(HERE / name, stage / name)
+        shutil.copyfile(ROOT / "_tools/windows/guest/Richy.cmd", stage / "Richy.cmd")
         (stage / "request.txt").write_text(
             f"Windows usability case {case} for {args.task}.\n{args.steps}\n"
             "Return the case ID, the status, the exact observation from the visible app and the actions used. "

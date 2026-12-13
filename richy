@@ -11,6 +11,7 @@ from uuid import uuid4
 root = Path(__file__).resolve().parent
 entrypoints = {"workers": root / "_tools/workers.py", "state": root / "_tools/task_state.py",
                "setup": root / "_tools/setup.py",
+               "windows": root / "_tools/windows/main.py",
                "improve": root / "_tools/improve.py",
                "show": root / "_tools/show/main.py",
                "regress": root / "tests/evals/regress.py",
@@ -30,6 +31,7 @@ commands.add_parser("reddit", help="search public Reddit posts or read a subredd
 commands.add_parser("instagram", help="read a public Instagram profile or recent posts")
 commands.add_parser("workers", help="coordinate optional coding workers and code claims")
 commands.add_parser("state", help="read and maintain verified facts for one task")
+commands.add_parser("windows", help="set up the optional Omarchy VM, viewer and Windows tester")
 commands.add_parser("test-use", help="send a Windows usability case or collect the tester’s result")
 commands.add_parser("status")
 resume_command = commands.add_parser("resume", help="recover the current chat checkpoint and live facts")

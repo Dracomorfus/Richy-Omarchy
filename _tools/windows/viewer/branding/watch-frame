@@ -1,0 +1,165 @@
+#!/usr/bin/python3
+"""Uncover only the new FreeRDP viewer after XWayland has real pixels to show."""
+import json
+import os
+from pathlib import Path
+import re
+import select
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rdp_logon import logged_on
+
+os.environ['GDK_BACKEND'] = 'x11'
+os.environ['GDK_SCALE'] = '1'
+import gi
+gi.require_version('Gdk', '3.0')
+gi.require_version('GdkX11', '3.0')
+from gi.repository import Gdk, GdkX11
+
+def query(*args):
+    return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=2)
+
+def find_viewer(display, old_pid):
+    # The old viewer can display a perfectly valid but stale frame after sleep.
+    for xid in re.findall(r'0x[\da-fA-F]+', query('xprop', '-root', '_NET_CLIENT_LIST')):
+        props = query('xprop', '-id', xid, '_NET_WM_PID', 'WM_NAME')
+        pid = re.search(r'_NET_WM_PID\(CARDINAL\) = (\d+)', props)
+        if (pid and int(pid[1]) != old_pid and 'WM_NAME(STRING) = "Windows VM - Omarchy"' in props
+                and Path(f'/proc/{pid[1]}/exe').resolve() == Path('/usr/bin/xfreerdp3').resolve()):
+            if os.environ.get('RICHYVM_READY_FILE'):
+                try:
+                    groups = Path(f'/proc/{pid[1]}/cgroup').read_text()
+                except FileNotFoundError:
+                    continue
+                if '/richyvm-windows-viewer.service' not in groups:
+                    continue
+            window = GdkX11.X11Window.foreign_new_for_display(display, int(xid, 16))
+            if window:
+                return window, int(pid[1])
+    return None, None
+
+def viewer(display, old_pid):
+    return find_viewer(display, old_pid)[0]
+
+
+def has_frame(window):
+    width, height = window.get_width(), window.get_height()
+    if width < 100 or height < 100: return False
+    samples = 0
+    for fraction in (.25, .5, .75):
+        row = Gdk.pixbuf_get_from_window(window, width//10, int(height*fraction), 8*width//10, 1)
+        if not row: continue
+        pixels, channels = row.get_pixels(), row.get_n_channels()
+        for x in range(0, row.get_width(), max(1, width//52)):
+            if max(pixels[x*channels:x*channels+3]) > 32:
+                samples += 1
+    return samples >= 5
+
+# Windows 11's Start icon is a blue four-pane square. Look for the two thin
+# gutters in both axes, anywhere along the taskbar (centered or left-aligned).
+PANES = re.compile(rb'(?<!\x01)(\x01{5,32})(\x00{1,5})(\x01{5,32})(?!\x01)')
+FRAME_GRACE_SECONDS = 10
+
+def start_button(bar):
+    data = bar.get_pixels()
+    width, height = bar.get_width(), bar.get_height()
+    stride, channels = bar.get_rowstride(), bar.get_n_channels()
+    def blue(x, y):
+        i = y * stride + channels * x
+        r, g, b = data[i:i+3]
+        return b >= 190 and g >= 100 and b-r >= 62 and g-r >= 28
+    for y in range(2, height-2, 4):
+        line = bytes(blue(x,y) for x in range(width))
+        for m in PANES.finditer(line):
+            left, right = len(m[1]), len(m[3])
+            if abs(left-right) > max(3,left//3):
+                continue
+            x1, x2 = m.start(1)+left//2, m.start(3)+right//2
+            column = bytes(blue(x1,i) and blue(x2,i) for i in range(height))
+            for vertical in PANES.finditer(column):
+                if (abs(left-len(vertical[1])) <= max(3,left//3)
+                    and abs(right-len(vertical[3])) <= max(3,right//3)
+                    and vertical.start() <= y < vertical.end()):
+                    return True
+    return False
+
+def taskbar_visible(window):
+    width, height = window.get_width(), window.get_height()
+    band = min(height, 104)
+    bar = Gdk.pixbuf_get_from_window(window, 0, height-band, width, band)
+    return bool(bar and start_button(bar))
+
+def mark_desktop_ready(pid):
+    path = os.environ.get('RICHYVM_READY_FILE')
+    invocation = os.environ.get('INVOCATION_ID')
+    if path and invocation:
+        target = Path(path)
+        tmp = target.with_name(f'{target.name}.{os.getpid()}.tmp')
+        tmp.write_text(f'{invocation} {pid}')
+        tmp.replace(target)
+
+def main():
+    owner = os.pidfd_open(int(os.environ['RICHYVM_LAUNCH_PID']))
+    end = time.monotonic() + 295
+    display = Gdk.Display.get_default()
+    if not display: return
+    old_pid = int(os.environ.get('RICHYVM_OLD_VIEWER', '0'))
+    auth = None
+    first_frame = None
+    mapped_at = None
+    current_pid = None
+    uncovered = False
+    while uncovered or time.monotonic() < end:
+        if select.select([owner], [], [], 3 if uncovered else .35)[0]:
+            return
+        try:
+            if not uncovered:
+                layers = json.loads(query('hyprctl', '-j', 'layers'))
+                current = any(p.get('namespace')=='omarchy-polkit' for m in layers.values()
+                              for layer in m.get('levels', {}).values() for p in layer)
+                if current != auth:
+                    print('auth' if current else 'waiting', flush=True)
+                    auth = current
+            window, pid = find_viewer(display, old_pid)
+            now = time.monotonic()
+            if pid != current_pid:
+                current_pid = pid
+                first_frame = None
+                mapped_at = now if window else None
+                if uncovered and window:
+                    print('connected', flush=True)
+                    uncovered = False
+                    auth = None
+                    end = now + 295
+            if not window:
+                if now >= end:
+                    return
+                continue
+            if first_frame is None and has_frame(window):
+                first_frame = now
+                print('first-frame', flush=True)
+            frame_age = 0 if first_frame is None else now - first_frame
+            # A live logon and a rendered taskbar establish that this viewer is usable.
+            # Keep the visual grace period when the client has no logon notification.
+            if (first_frame is not None and taskbar_visible(window)
+                    and (frame_age >= FRAME_GRACE_SECONDS or logged_on(pid))):
+                mark_desktop_ready(pid)
+                print('taskbar', flush=True)
+                return
+            timed_out = now - mapped_at >= 60
+            if timed_out and frame_age >= FRAME_GRACE_SECONDS and logged_on(pid):
+                mark_desktop_ready(pid)
+                print('logged-on', flush=True)
+                return
+            if not uncovered and (frame_age >= 15 or timed_out):
+                # Show native Welcome screens and prompts; keep checking without a cover.
+                print('unconfirmed', flush=True)
+                uncovered = True
+        except (OSError, subprocess.SubprocessError, ValueError):
+            continue
+
+if __name__ == '__main__':
+    main()

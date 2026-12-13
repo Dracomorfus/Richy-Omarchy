@@ -1,0 +1,261 @@
+#!/usr/bin/python3
+"""Wait for the Windows guest to accept RDP before handing off to FreeRDP."""
+
+import json
+import os
+import re
+from pathlib import Path
+import signal
+import subprocess
+import socket
+import sys
+import time
+
+from gi.repository import Gio, GLib, GLibUnix
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rdp_logon import logged_on, resume_boundary
+
+# TPKT and X.224 connection request with RDP negotiation for TLS or NLA.
+request = bytes.fromhex("03000013 0ee00000000000 01000800 03000000")
+
+
+def rdp_ready():
+    try:
+        with socket.create_connection(("127.0.0.1", 3389), timeout=2) as sock:
+            sock.sendall(request)
+            with sock.makefile("rb") as stream:
+                header = stream.read(4)
+                if len(header) != 4 or header[:2] != b"\x03\x00":
+                    return False
+                length = int.from_bytes(header[2:], "big")
+                if not 11 <= length <= 256:
+                    return False
+                response = stream.read(length - 4)
+                return len(response) == length - 4 and response[1] == 0xD0
+    except OSError:
+        return False
+
+
+def guest_workspace_visible(pid):
+    def hypr(name):
+        return json.loads(subprocess.check_output(["hyprctl", "-j", name], timeout=2))
+
+    windows = [w for w in hypr("clients") if w["pid"] == pid]
+    if not windows:
+        return True
+    workspaces = {m[key].get("id") for m in hypr("monitors")
+                  for key in ("activeWorkspace", "specialWorkspace") if m.get(key)}
+    return any(w.get("pinned") or w["workspace"]["id"] in workspaces for w in windows)
+
+
+def initial_size_option():
+    # FreeRDP's first ConfigureNotify can precede its display-control channel.
+    # Negotiate the target output's XWayland pixels on the very first frame.
+    try:
+        displays = json.loads(subprocess.check_output(["hyprctl", "-j", "monitors"], timeout=2))
+        target = next((m for m in displays if m["activeWorkspace"].get("id") == 5), None)
+        if target is None:
+            target = next(m for m in displays if m.get("focused"))
+        randr = subprocess.check_output(["xrandr", "--listactivemonitors"], text=True,
+                                        stderr=subprocess.DEVNULL, timeout=2)
+        for line in randr.splitlines()[1:]:
+            if line.split()[-1] == target["name"]:
+                size = re.search(r"\b(\d+)(?:/\d+)?x(\d+)(?:/\d+)?[+-]\d+[+-]\d+", line)
+                if size:
+                    return f"/size:{size[1]}x{size[2]}\n".encode()
+    except (KeyError, IndexError, StopIteration, OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return b""
+
+
+class DesktopSession:
+    def __init__(self, options):
+        self.options = options
+        self.loop = GLib.MainLoop()
+        self.client = None
+        self.sleeping = False
+        self.sleep_started = None
+        self.resume_since = None
+        self.replacing = False
+        self.stopping = False
+        self.events = None
+        self.event_watch = 0
+        self.status = 0
+        self.retry_timer = 0
+        self.ready_deadline = 0
+
+    def show_reconnect_cover(self):
+        helper = Path(__file__).resolve().parent.parent / "branding" / "show-cover"
+        old = self.client.get_identifier() if self.client else "0"
+        try:
+            Gio.Subprocess.new([str(helper), str(os.getpid()), old or "0"], Gio.SubprocessFlags.NONE)
+        except GLib.Error as exc:
+            print(f"Could not show Windows connection cover: {exc.message}", file=sys.stderr)
+
+    def start(self):
+        if self.stopping:
+            return False
+        marker = os.environ.get("RICHYVM_READY_FILE")
+        if marker:
+            Path(marker).unlink(missing_ok=True)
+        # FreeRDP normally buffers its successful logon notification until exit.
+        self.client = Gio.Subprocess.new(["/usr/bin/stdbuf", "-oL", "/usr/bin/xfreerdp3", "/args-from:stdin"],
+                                         Gio.SubprocessFlags.STDIN_PIPE)
+        self.client.wait_async(None, self.exited)
+        stream = self.client.get_stdin_pipe()
+        try:
+            stream.write_all(initial_size_option() + self.options, None)
+        finally:
+            stream.close(None)
+        return False
+
+    def start_after_wake(self):
+        if self.sleeping or self.stopping or self.client or self.retry_timer:
+            return False
+        if rdp_ready():
+            self.start()
+        elif time.monotonic() < self.ready_deadline:
+            # The workspace service may still be releasing its Power Saver pause.
+            def retry():
+                self.retry_timer = 0
+                return self.start_after_wake()
+            self.retry_timer = GLib.timeout_add_seconds(2, retry)
+        else:
+            print("Windows did not accept RDP within five minutes after wake.", file=sys.stderr, flush=True)
+            self.status = 1
+            self.loop.quit()
+        return False
+
+    def exited(self, client, result):
+        client.wait_finish(result)
+        self.client = None
+        if self.stopping:
+            self.loop.quit()
+        elif self.replacing or (self.resume_since is not None and
+                                (not client.get_if_exited() or client.get_exit_status() != 0)):
+            self.resume_since = None
+            if self.retry_timer:
+                GLib.source_remove(self.retry_timer)
+                self.retry_timer = 0
+            self.stop_watching_workspace()
+            self.replacing = False
+            self.ready_deadline = time.monotonic() + 300
+            self.start_after_wake()
+        elif not self.sleeping:
+            self.status = client.get_exit_status() if client.get_if_exited() else 128 + client.get_term_sig()
+            self.loop.quit()
+
+    def stop_watching_workspace(self):
+        if self.event_watch:
+            GLib.source_remove(self.event_watch)
+            self.event_watch = 0
+        if self.events:
+            self.events.close()
+            self.events = None
+
+    def reconnect_when_visible(self):
+        if self.stopping or not self.client or self.replacing or self.sleeping:
+            return
+        try:
+            if self.events is None:
+                # Subscribe before reading the workspace to cover a simultaneous switch.
+                path = Path(os.environ["XDG_RUNTIME_DIR"]) / "hypr" / os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
+                self.events = socket.socket(socket.AF_UNIX)
+                self.events.connect(str(path / ".socket2.sock"))
+                self.event_watch = GLib.io_add_watch(self.events.fileno(), GLib.PRIORITY_DEFAULT,
+                    GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR, self.workspace_event)
+            if not guest_workspace_visible(int(self.client.get_identifier())):
+                return
+        except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
+            pass
+        self.stop_watching_workspace()
+        since = self.resume_since
+        self.resume_since = None
+        if since is not None and logged_on(int(self.client.get_identifier()), since):
+            print("Kept the Windows viewer after a confirmed post-wake logon.", flush=True)
+            return
+        self.replacing = True
+        self.show_reconnect_cover()
+        print("Reconnecting the Windows display after host sleep.", flush=True)
+        self.client.send_signal(signal.SIGTERM)
+
+    def workspace_event(self, _fd, condition):
+        if condition & GLib.IOCondition.IN and self.events.recv(65536):
+            self.reconnect_when_visible()
+        else:
+            self.stop_watching_workspace()
+            if self.client and not self.sleeping and not self.replacing:
+                self.replacing = True
+                self.client.send_signal(signal.SIGTERM)
+        return bool(self.event_watch)
+
+    def prepare_for_sleep(self, sleeping):
+        self.sleeping = sleeping
+        self.resume_since = None
+        if sleeping:
+            self.sleep_started = time.time()
+        if self.retry_timer:
+            GLib.source_remove(self.retry_timer)
+            self.retry_timer = 0
+        self.ready_deadline = time.monotonic() + 300
+        self.stop_watching_workspace()
+        if not sleeping and not self.stopping:
+            if self.client:
+                self.resume_since = resume_boundary(self.sleep_started, time.time())
+                def check_native_reconnect():
+                    self.retry_timer = 0
+                    self.reconnect_when_visible()
+                    return False
+                self.retry_timer = GLib.timeout_add_seconds(4, check_native_reconnect)
+            else:
+                self.show_reconnect_cover()
+                self.start_after_wake()
+
+    def stop(self):
+        self.stopping = True
+        if self.retry_timer:
+            GLib.source_remove(self.retry_timer)
+            self.retry_timer = 0
+        self.stop_watching_workspace()
+        if self.client:
+            self.client.send_signal(signal.SIGTERM)
+        else:
+            self.loop.quit()
+        return False
+
+    def run(self):
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        sub = bus.signal_subscribe("org.freedesktop.login1", "org.freedesktop.login1.Manager",
+            "PrepareForSleep", "/org/freedesktop/login1", None, Gio.DBusSignalFlags.NONE,
+            lambda _bus, _sender, _path, _iface, _name, params: self.prepare_for_sleep(params.unpack()[0]))
+        for signum in (signal.SIGTERM, signal.SIGINT):
+            GLibUnix.signal_add(GLib.PRIORITY_HIGH, signum, self.stop)
+        try:
+            self.start()
+            self.loop.run()
+        finally:
+            self.stop_watching_workspace()
+            bus.signal_unsubscribe(sub)
+        return self.status
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["/args-from:stdin"]:
+        os.execv("/usr/bin/xfreerdp3", ["xfreerdp3", *sys.argv[1:]])
+    deadline = time.monotonic() + 300
+    if not rdp_ready():
+        print("Waiting for Windows Remote Desktop to accept connections...", file=sys.stderr, flush=True)
+        while time.monotonic() < deadline:
+            time.sleep(3)
+            if rdp_ready():
+                break
+        else:
+            sys.exit("The local Windows VM did not become ready within five minutes.")
+    # Keep Omarchy's local connection private. Share only the configured VM folder.
+    args = sys.stdin.buffer.read().splitlines(keepends=True)
+    if b"/v:127.0.0.1:3389" not in [arg.strip() for arg in args]:
+        sys.exit("Expected the native Omarchy loopback connection.")
+    options = b"".join(arg for arg in args if not arg.startswith(
+        (b"/drive:", b"/microphone", b"/clipboard", b"+clipboard")))
+    sys.exit(DesktopSession(options + b"-clipboard\n").run())

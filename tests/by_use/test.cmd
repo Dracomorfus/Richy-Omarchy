@@ -13,7 +13,7 @@ if exist "%exchange%blocked.txt" del "%exchange%blocked.txt"
 >"%exchange%started.tmp" echo %caseid%
 move /y "%exchange%started.tmp" "%exchange%started.txt" >nul
 pushd "%job%" || goto :setup_error
-for %%F in (AGENTS.md request.txt result-schema.json) do copy /y "%exchange%%%F" "%%F" >nul || goto :setup_error
+for %%F in (AGENTS.md request.txt result-schema.json Richy.cmd) do copy /y "%exchange%%%F" "%%F" >nul || goto :setup_error
 if exist "%exchange%fixture.txt" copy /y "%exchange%fixture.txt" "fixture.txt" >nul || goto :setup_error
 set "cli="
 for /f "delims=" %%P in ('where codex.exe 2^>nul') do if not defined cli set "cli=%%P"

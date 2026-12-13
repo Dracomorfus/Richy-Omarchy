@@ -1,0 +1,167 @@
+#!/usr/bin/python3
+"""Hold performance on battery until the current Windows desktop has settled."""
+import os
+from pathlib import Path
+import select
+import signal
+import subprocess
+import sys
+import time
+
+from gi.repository import Gio, GLib, GLibUnix
+from rdp_logon import logged_on, resume_boundary
+
+PROFILE = 'org.freedesktop.UPower.PowerProfiles'
+UP = 'org.freedesktop.UPower'
+LOGIN = 'org.freedesktop.login1'
+SLICE = Path('/sys/fs/cgroup')
+MAX_SECONDS = 300
+QUIET_SECONDS = 2
+
+
+def vm_cpu():
+    # A stock Omarchy install uses a Docker scope, without a dedicated slice.
+    for pid in subprocess.run(['pgrep', '-x', 'windows'], capture_output=True, text=True).stdout.split():
+        try:
+            group = Path(f'/proc/{int(pid)}/cgroup').read_text().strip().split('::', 1)[-1]
+            if '/docker-' in group and '..' not in group.split('/'):
+                return cpu_usage(SLICE / group.lstrip('/'))
+        except (ValueError, OSError):
+            continue
+    return None
+
+
+def cpu_usage(group):
+    for line in (group / 'cpu.stat').read_text().splitlines():
+        key, value = line.split()
+        if key == 'usage_usec':
+            return int(value)
+    raise ValueError('VM CPU statistics unavailable')
+
+
+def desktop_ready(since):
+    try:
+        invocation, text_pid = Path(os.environ['RICHYVM_READY_FILE']).read_text().split()
+        pid = int(text_pid)
+        unit = Path(f'/proc/{pid}/cgroup').read_text()
+        return (invocation == os.environ['INVOCATION_ID'] and '/richyvm-windows-viewer.service' in unit
+                and logged_on(pid, since))
+    except (FileNotFoundError, ValueError, ProcessLookupError):
+        return False
+
+
+def visible():
+    import json
+    try:
+        monitors = json.loads(subprocess.check_output(['hyprctl', '-j', 'monitors'], timeout=2))
+        return any(m['activeWorkspace']['id'] == 5 for m in monitors)
+    except (KeyError, ValueError, OSError, subprocess.SubprocessError):
+        return False
+
+
+def run(owner):
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    def proxy(name, path):
+        return Gio.DBusProxy.new_sync(bus, Gio.DBusProxyFlags.NONE, None, name, path, name, None)
+    power = proxy(PROFILE, '/org/freedesktop/UPower/PowerProfiles')
+    supply = proxy(UP, '/org/freedesktop/UPower')
+    loop = GLib.MainLoop()
+    cookie = timer = 0
+    since = sleep_started = previous = quiet_at = confirmed_at = None
+    deadline = 0
+
+    def release(reason):
+        nonlocal cookie
+        if cookie:
+            try:
+                power.call_sync('ReleaseProfile', GLib.Variant('(u)', (cookie,)), 0, 1500, None)
+            except GLib.Error as exc:
+                print(f'Windows power hold release: {exc.message}', flush=True)
+            cookie = 0
+            print(f'Windows battery boost ended: {reason}', flush=True)
+
+    def tick():
+        nonlocal cookie, timer, previous, quiet_at, confirmed_at
+        now = time.monotonic()
+        reason = None
+        try:
+            battery = supply.get_cached_property('OnBattery')
+            if not battery or not battery.unpack():
+                reason = 'AC power'
+            elif now >= deadline:
+                reason = f'{MAX_SECONDS}-second readiness timeout'
+            elif since and not cookie and not visible():
+                return True
+            elif not cookie:
+                profile = power.get_cached_property('ActiveProfile')
+                if profile and profile.unpack() == 'power-saver':
+                    cookie, = power.call_sync('HoldProfile', GLib.Variant('(sss)', ('performance',
+                        'Starting or reconnecting Windows on battery', 'local.richy.windows')), 0, 2000, None).unpack()
+                    print('Windows battery boost started', flush=True)
+                else:
+                    reason = 'another power profile is selected'
+            if cookie and not reason:
+                cpu = vm_cpu()
+                if desktop_ready(since):
+                    if confirmed_at is None:
+                        confirmed_at = now
+                    if now - confirmed_at >= 8:
+                        reason = 'current desktop and RDP logon confirmed continuously for eight seconds'
+                    if previous and cpu is not None and 0 <= cpu - previous[1] <= 1000000 * (now - previous[0]):
+                        if quiet_at is None:
+                            quiet_at = previous[0]
+                        if now - quiet_at >= QUIET_SECONDS:
+                            reason = 'confirmed desktop and two seconds below one busy core'
+                    else:
+                        quiet_at = None
+                else:
+                    quiet_at = confirmed_at = None
+                previous = (now, cpu) if cpu is not None else None
+        except (GLib.Error, OSError, ValueError) as exc:
+            reason = f'power check unavailable ({type(exc).__name__})'
+        if reason:
+            release(reason)
+            timer = 0
+            return False
+        return True
+
+    def begin(boundary):
+        nonlocal since, timer, deadline, previous, quiet_at, confirmed_at
+        since = boundary
+        previous = quiet_at = confirmed_at = None
+        deadline = time.monotonic() + MAX_SECONDS
+        if tick():
+            timer = GLib.timeout_add(750, tick)
+
+    def sleep_event(_bus, _sender, _path, _iface, _name, params):
+        nonlocal sleep_started, timer
+        if timer:
+            GLib.source_remove(timer)
+            timer = 0
+        release('host sleep transition')
+        if params.unpack()[0]:
+            sleep_started = time.time()
+        else:
+            begin(resume_boundary(sleep_started, time.time()))
+
+    def stop(*_):
+        loop.quit()
+        return False
+
+    fd = os.pidfd_open(owner)
+    sub = bus.signal_subscribe(LOGIN, LOGIN+'.Manager', 'PrepareForSleep', '/org/freedesktop/login1',
+                               None, Gio.DBusSignalFlags.NONE, sleep_event)
+    GLib.io_add_watch(fd, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN, stop)
+    GLibUnix.signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, stop)
+    try:
+        if not select.select([fd], [], [], 0)[0]:
+            begin(None)
+            loop.run()
+    finally:
+        release('viewer stopped')
+        bus.signal_unsubscribe(sub)
+        os.close(fd)
+
+
+if __name__ == '__main__':
+    run(int(sys.argv[1]))

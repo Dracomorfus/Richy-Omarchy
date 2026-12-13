@@ -1,0 +1,18 @@
+[Unit]
+Description=Pause the Windows VM while its desktop holds a connection
+After=docker.service
+
+[Service]
+ExecStart=/usr/local/libexec/richyvm-vm-pause hold
+ExecStopPost=/usr/local/libexec/richyvm-vm-pause release
+RuntimeDirectory=richyvm-vm-pause-%i
+RuntimeDirectoryMode=0700
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX

@@ -4,7 +4,7 @@ Richy owns the acceptance check. Use the Windows testing agent when the behavior
 
 ## Windows handoff
 
-This optional integration expects a Windows VM with its own signed-in Codex CLI. Share the Linux folder `~/Windows` as `\\host.lan\Data` in the guest or map it to `Z:`. Only share with a guest you trust. The folder contains test requests, scripts and responses. Richy does not install the VM, the share or guest keyboard shortcuts. If your mapping differs, use your actual path to the generated `RichyUseTests` folder.
+This optional integration expects a Windows VM with its own signed-in Codex CLI. Share the Linux folder `~/Windows` as `\\host.lan\Data` in the guest or map it to `Z:`. Only share with a guest you trust. The folder contains test requests, scripts and responses. For provisioning, shared-drive checks and the optional viewer, see [Windows setup](../../_tools/windows/CONTEXT.md). Each test includes its own copy of the read-only Richy.cmd helper. If your mapping differs, use your actual path to the generated `RichyUseTests` folder.
 
 The guest launcher uses `codex exec --approve-for-me` for each staged test. This keeps the workspace-write sandbox and sends requests for desktop access to automatic review. Only the guest tester uses this setting. Review can still block an action. Keep the blocked receipt and use a fresh case after a fix. A previously staged case contains its own copy of the old launcher.
 

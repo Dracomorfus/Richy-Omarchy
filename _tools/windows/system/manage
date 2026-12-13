@@ -1,0 +1,49 @@
+#!/usr/bin/bash
+# Optional. Install only fixed copies in root-owned system directories.
+set -eu
+export PATH=/usr/bin:/bin
+umask 077
+cd -- "$(dirname -- "$(realpath -- "$0")")"
+[[ $EUID == 0 && ${SUDO_UID:-} =~ ^[1-9][0-9]*$ ]] || { echo 'Run with sudo from the VM owner account.' >&2; exit 2; }
+socket=richyvm-vm-pause.socket
+service=richyvm-vm-pause@.service
+units=/etc/systemd/system
+helper=/usr/local/libexec/richyvm-vm-pause
+memory=/usr/local/libexec/richyvm-memory.py
+check_match() {
+    if [[ -e $2 || -L $2 ]]; then
+        [[ -f $2 && ! -L $2 ]] && cmp -s -- "$1" "$2" || {
+            echo "Existing file differs. Leaving $2 unchanged." >&2; exit 1;
+        }
+    fi
+}
+tmp=$(mktemp)
+trap 'rm -f -- "$tmp"' EXIT
+sed "s/@UID@/$SUDO_UID/" "$socket" >"$tmp"
+check_match "$tmp" "$units/$socket"
+check_match "$service" "$units/$service"
+check_match richyvm-vm-pause "$helper"
+check_match memory.py "$memory"
+case ${1:-} in
+    install|install-memory)
+        [[ ! -e /run/fakedows-vm-pause.sock ]] || { echo 'Another VM pause service is active.' >&2; exit 1; }
+        install -D -o root -g root -m755 richyvm-vm-pause "$helper"
+        if [[ $1 == install-memory ]]; then
+            install -o root -g root -m644 memory.py "$memory"
+        elif [[ -e $memory ]]; then
+            echo 'Remove the optional memory integration before switching to pause only.' >&2
+            exit 1
+        fi
+        install -o root -g root -m644 "$service" "$units/$service"
+        install -o root -g root -m644 "$tmp" "$units/$socket"
+        systemctl daemon-reload
+        systemctl enable --now "$socket"
+        ;;
+    remove)
+        if [[ -e $units/$socket ]]; then systemctl disable --now "$socket"; fi
+        systemctl stop 'richyvm-vm-pause@*.service'
+        rm -f -- "$units/$service" "$units/$socket" "$helper" "$memory"
+        systemctl daemon-reload
+        ;;
+    *) echo 'Choose install, install-memory or remove.' >&2; exit 2 ;;
+esac

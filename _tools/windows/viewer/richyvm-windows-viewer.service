@@ -1,0 +1,13 @@
+[Unit]
+Description=Richy Windows test desktop
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+
+[Service]
+Type=exec
+ExecStart=%h/.local/share/richy/windows/launch --service
+TimeoutStopSec=8
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

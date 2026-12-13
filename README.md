@@ -2,12 +2,13 @@
 
 **A Codex workspace that remembers where you left off.** Ask Richy to find a file, display a chart or work through a code change. Each chat gets its own checkpoint. A local test suite checks the tools and skills you rely on. For larger changes, you can coordinate workers in separate Git worktrees.
 
-[First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
+[First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Windows testing](#windows-test-environment) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
 
 | If you want to… | Start here |
 | --- | --- |
 | Try Richy on one Omarchy desktop | Follow the public clone instructions below. No GitHub account is needed. |
 | Use shared coding workers, GitHub Issues or Projects | [Create a private copy](#your-own-repository) and use that checkout for setup. |
+| Test Windows apps from Omarchy | Follow the [Windows VM guide](_tools/windows/CONTEXT.md) for a new or existing guest. |
 | See what the agent will run first | Read the [agent instructions](AGENTS.md), [launcher](_tools/agent) and [resume hook](.codex/hooks.json). |
 
 ## First-time setup
@@ -154,6 +155,18 @@ Run `./richy setup --verify` to check access. When ready to send results, run `.
 Run `./richy setup --non-interactive --desktop` in Omarchy to install the launcher and enable completion signals. Questions and completion signals can bring Richy Terminal forward. Press any key to dismiss the green check. To stop the watcher, run `systemctl --user disable --now richy-attention.path`.
 
 Optional F8 dictation needs `parec`, a Python environment with Vosk at `~/.local/share/richy-voice/venv` and the `vosk-model-small-en-us-0.15` model under `~/.local/share/richy-voice/`. After configuring these separately, press F8, speak after the listening message, then press Enter to insert the draft or Esc to discard it. Review before sending.
+
+## Windows test environment
+
+Use [the Windows VM setup guide](_tools/windows/CONTEXT.md) to provision a native Omarchy guest or connect your existing VM. Run this read-only check first.
+
+```bash
+./richy windows check
+```
+
+For a new VM, `./richy windows install` opens Omarchy's interactive installer. The optional Richy viewer uses workspace 5, reconnects after sleep and can boost startup on battery. Review the [performance options](_tools/windows/CONTEXT.md#performance-options) before enabling Power Saver pausing or idle memory reclamation. Pausing also suspends tests.
+
+With Windows signed in, `./richy windows guest` stages the navigation helper on the shared drive. Follow the [first live test](_tools/windows/CONTEXT.md#first-live-test) to verify a new Explorer window, its accessible controls and the exact text displayed in Notepad. Each case uses a separate Windows test folder. You supply your own Windows license and guest Codex login.
 
 ## Use the AI workflow
 

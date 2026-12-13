@@ -1,0 +1,41 @@
+#!/usr/bin/bash
+# No commands, path names or container IDs are accepted from the socket.
+set -eu
+state="$RUNTIME_DIRECTORY/container"
+docker=(/usr/bin/docker --host unix:///run/docker.sock)
+memory=/usr/local/libexec/richyvm-memory.py
+size="$RUNTIME_DIRECTORY/restore"
+adjust() {
+    /usr/bin/timeout 4s "${docker[@]}" exec -i "$id" /usr/bin/python3 -I - "$@" <"$memory"
+}
+case "$1" in
+  release)
+    [[ -f "$state" ]] || exit 0
+    read -r id < "$state"
+    [[ "$id" =~ ^[a-f0-9]{64}$ ]] || exit 1
+    if [[ -f "$state.owned" && $("${docker[@]}" inspect --format '{{.State.Paused}}' "$id") == true ]]; then
+        "${docker[@]}" unpause "$id" >/dev/null
+    fi
+    if [[ -f $memory && -s $size ]] && read -r before < "$size" && [[ $before =~ ^[0-9]{4,7}$ ]]; then
+        adjust "$before" >&2 || echo 'Could not restore the previous balloon target.' >&2
+    fi
+    ;;
+  hold)
+    info=$("${docker[@]}" container inspect --format '{{.Id}} {{.State.Status}}' omarchy-windows) || exit 0
+    read -r id status <<< "$info"
+    [[ "$id" =~ ^[a-f0-9]{64}$ && "$status" == running ]] || exit 0
+    printf '%s\n' "$id" > "$state"
+    if [[ -f $memory ]]; then
+        adjust >"$size" || true
+    fi
+    touch "$state.owned"
+    if ! "${docker[@]}" pause "$id" >/dev/null; then
+        rm -f -- "$state.owned"
+        exit 1
+    fi
+    printf P
+    # On desktop exit, socket close or service failure, ExecStopPost releases the lease.
+    IFS= read -r -n 1 _ || true
+    ;;
+  *) exit 2 ;;
+esac

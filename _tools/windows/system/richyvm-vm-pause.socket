@@ -1,0 +1,13 @@
+[Unit]
+Description=Restrict Windows pause requests to the configured desktop account
+
+[Socket]
+ListenStream=/run/richyvm-vm-pause.sock
+Accept=yes
+SocketUser=@UID@
+SocketMode=0600
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

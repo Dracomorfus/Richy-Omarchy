@@ -23,7 +23,11 @@ def prepare():
         fixture.write_text(marker, encoding="utf-8")
         steps = (
             "Exercise only this synthetic UI case in the signed-in Windows guest. "
-            "This private case folder has no Richy.cmd. Use native Windows accessibility "
+            "This case includes Richy.cmd. Use the local helper on your own new Explorer window. "
+            "After opening that window, use .\\Richy.cmd windows to locate its WindowId and "
+            ".\\Richy.cmd controls -WindowId NUMBER to inspect its controls. Confirm the exact "
+            "directory and record whether the helper returned controls in actions. Never report "
+            "other window titles. Use native Windows accessibility "
             "for the case windows. Request approval through the normal sandbox reviewer "
             "for the bounded desktop check. If denied, report blocked and stop. "
             "Do not change permissions or use existing user windows. "
@@ -31,7 +35,8 @@ def prepare():
             "exact directory and verify focus. Use Alt+D and the absolute path to this "
             "case's fixture.txt, and open it "
             "in Notepad. Verify focus and read the displayed line via the visible editor or "
-            "its accessibility control for that document only. Report just that line as observation. Describe the "
+            "its accessibility control for that document only. Report just that line as observation. Use the phrase Richy.cmd controls passed in actions only if the helper returned visible "
+            "controls for the new Explorer window. If the helper failed, report the error and fail. Describe the "
             "Explorer route, Notepad and how you verified the displayed text in actions. "
             "Do not read fixture contents from disk. Close only your test document and your "
             "new Explorer window. Do not change default apps. The general guide below "
@@ -51,7 +56,7 @@ def classify(case, receipt, result):
     if result.get("status") != "pass" or result.get("observation") != receipt["expected"]:
         return "fail"
     actions = " ".join(result.get("actions", [])).lower()
-    if not all(x in actions for x in ("explorer", "notepad")):
+    if not all(x in actions for x in ("explorer", "notepad", "richy.cmd controls passed")):
         return "unverified"
     return "pass"
 

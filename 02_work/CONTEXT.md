@@ -16,6 +16,7 @@ For Omarchy use the [project skill](../.agents/skills/omarchy/SKILL.md), native 
 | A Richy skill, helper, or MCP operation changes or fails | [Run and compare the regression suite](../tests/evals/CONTEXT.md) |
 | Show me, find a file in Files, display a visual or open something for the user on Omarchy | [Use the Show Me skill](../.agents/skills/show-me/SKILL.md) and [native presentation tools](../_tools/show/CONTEXT.md) |
 | Reddit posts, public Instagram profiles or posts, or Chicago-area Facebook Marketplace listings | [Use API Anything and background Chrome on workspace 3](../_tools/marketplace/CONTEXT.md) |
+| Install, tune or test Windows on Omarchy | [Windows test desktop and guest setup](../_tools/windows/CONTEXT.md) |
 | An optional Windows guest has a sign-in or wake problem | [Check the Windows viewer and session](windows-signin.md) |
 | The user asks what a change could break, or the change depends on another component | [Check the impact of a change](../.agents/skills/blast-radius/SKILL.md) |
 | An everyday request or a project brief has independent coding tasks worth running together | [Coordinate coding workers and path claims](workers/CONTEXT.md) |
