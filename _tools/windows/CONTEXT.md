@@ -6,6 +6,8 @@ Use this optional integration for desktop acceptance tests in a Windows guest. R
 
 ## Host setup
 
+For [guided provisioning](../../README.md#guided-vm-provisioning), run `./richy vm plan` and `./richy vm windows`. The following steps also work independently.
+
 Run these commands from your Richy checkout in an Omarchy terminal. The host integration targets the native [Omarchy Windows VM](https://github.com/omacom/omarchy/blob/master/bin/omarchy-windows-vm), Hyprland with Lua configuration, systemd user services, FreeRDP 3, Quickshell and workspace 5. Check that workspace 5 is suitable before enabling the layout. Use a dedicated guest with its own Codex access and test data.
 
 ```bash

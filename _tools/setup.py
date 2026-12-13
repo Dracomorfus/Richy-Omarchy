@@ -283,7 +283,16 @@ def main():
         subprocess.run(["npm", "ci", "--ignore-scripts", "--prefix", SOCIAL], check=True)
     probe = interactive and (data["langfuse"] or data["tracker"] != "none") and yes(
         "Verify the enabled connections now without posting comments or traces?", True)
-    print("For optional Android or mobile web testing, run ./richy phone check.")
+    if interactive:
+        if yes("Review hardware sizing and guided Windows or Android setup?"):
+            subprocess.run([ROOT / "richy", "vm", "plan"], check=True)
+            for guest in ("windows", "android"):
+                if yes(f"Walk through {guest.title()} setup?"):
+                    if subprocess.run([ROOT / "richy", "vm", guest]).returncode:
+                        print(f"Setup incomplete. Retry with ./richy vm {guest}.")
+        if yes("Set up encrypted backups on local disk, a private GitHub repo or Google Drive?"):
+            subprocess.run([ROOT / "richy", "backup", "setup"], check=True)
+    print("Use ./richy vm plan for sizing or ./richy backup setup for encrypted backups.")
     print("Preferences saved for this clone. Review the recovery hook in Codex /hooks.")
     print("For an optional Windows test desktop run ./richy windows check and see _tools/windows/CONTEXT.md.")
     print("Run ./richy regress --offline for local checks or ./richy setup --verify to test connections.")

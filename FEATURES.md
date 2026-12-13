@@ -8,6 +8,8 @@ Start with the public clone on Omarchy. You can check the installation, list the
 
 | Task | What Richy does | Start here |
 | --- | --- | --- |
+| Back up or restore a workspace | Save encrypted Richy settings locally, in a dedicated private GitHub repository or on Google Drive. Include notes and handoffs by choice. | [Backup and sync](README.md#backups-and-workspace-sync) with `./richy backup setup` |
+| Provision a test device | Checks KVM, CPUs, memory and storage. Guides Windows installation and adjusts Android on each cold boot. | [Guided provisioning](README.md#guided-vm-provisioning) with `./richy vm plan` |
 | Return to a conversation | Restores the current chat’s checkpoint and sourced task facts. The optional Codex hook also runs after compaction. `./richy status` shows the latest workspace handoff across chats. | [Chat recovery](01_resume/CONTEXT.md) and [task memory](memory/CONTEXT.md) |
 | Keep a terminal session | Reattaches to the same tmux session. The optional desktop installer adds a menu entry and signals for questions and completed tasks. | [Launch and sign in](README.md#4-start-richy-terminal) or [add desktop integration](README.md#desktop-and-voice) |
 | Find or show something | Selects a file in Folio, previews Markdown, opens PDFs and images, extracts video frames, and draws charts and timelines. Interactive reports open in a separate browser profile on hidden workspace 3. Image generation needs a configured model. | [Show Me](.agents/skills/show-me/SKILL.md) and [viewer requirements](_tools/show/CONTEXT.md) |

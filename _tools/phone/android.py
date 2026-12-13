@@ -220,8 +220,8 @@ def _start(profile, window, timeout, gpu, owned=None):
             raise PhoneError("Another device started before this test. Leaving it running.")
         child = None
         if current["state"] == "stopped":
-            avd = prepare(profile)
             cores, memory = performance.resources()
+            avd = prepare(profile)
             argv = [
                 EMU,
                 "-cores",

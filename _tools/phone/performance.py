@@ -7,10 +7,57 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
-def resources():
+def capacity():
+    """Use currently available memory, affinity and any tighter cgroup v2 limits."""
     cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-    memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
-    return (4 if cpus >= 8 else 2, 3072 if memory >= 12 * 1024**3 else 2560)
+    if hasattr(os, "sched_getaffinity"):
+        cpus = min(cpus, len(os.sched_getaffinity(0)))
+    stats = {row.split(":")[0]: int(row.split()[1]) // 1024
+             for row in Path("/proc/meminfo").read_text().splitlines()
+             if row.startswith(("MemTotal:", "MemAvailable:"))}
+    total, free = stats["MemTotal"], stats["MemAvailable"]
+    base = Path("/sys/fs/cgroup")
+    path = next((line[3:] for line in Path("/proc/self/cgroup").read_text().splitlines()
+                 if line.startswith("0::/")), "/")
+    group = (base / path.lstrip("/")).resolve()
+    while group == base or base in group.parents:
+        try:
+            quota, period = (group / "cpu.max").read_text().split()
+            cpus = min(cpus, max(1, int(quota) // int(period)))
+        except (OSError, ValueError, ZeroDivisionError):
+            pass
+        try:
+            ceiling = int((group / "memory.max").read_text())
+            used = int((group / "memory.current").read_text())
+            total = min(total, ceiling // 2**20)
+            free = min(free, max(0, ceiling - used) // 2**20)
+        except (OSError, ValueError):
+            pass
+        group = group.parent
+    return dict(cpus=cpus, total_mib=total, available_mib=free)
+
+
+def budgets(cpus, total_mib, available_mib):
+    # Keep at least one CPU and 2 GiB available for Omarchy and emulator overhead.
+    usable = min(available_mib - 2048, total_mib * 2 // 3)
+    android = windows = None
+    if cpus >= 3 and usable >= 2048:
+        ram = 3072 if total_mib >= 11264 and usable >= 3072 else min(2560, usable // 512 * 512)
+        android = dict(cores=4 if cpus >= 8 and usable >= 4096 else 2, ram_mib=ram)
+    if cpus >= 3 and usable >= 4096:
+        windows = dict(cores=min(8, max(2, cpus // 2)),
+                       ram_mib=max(n for n in (4096, 8192, 16384) if n <= usable))
+    together = bool(android and windows and android["ram_mib"] + windows["ram_mib"] <= usable
+                    and android["cores"] + windows["cores"] < cpus)
+    return dict(android=android, windows=windows, simultaneous=together)
+
+
+def resources():
+    plan = budgets(**capacity())["android"]
+    if not plan:
+        from core import PhoneError
+        raise PhoneError("Insufficient CPU or available RAM. Close other VMs and run ./richy vm plan.")
+    return plan["cores"], plan["ram_mib"]
 
 
 def graphics(request):

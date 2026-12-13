@@ -28,6 +28,8 @@ The installer runs npm with the [locked Playwright dependency](package-lock.json
 
 ### Android 16
 
+Run `./richy vm android` for [guided provisioning](../../README.md#guided-vm-provisioning), or follow the manual steps below.
+
 Use x86_64 Linux, hardware virtualization enabled in firmware, read and write access to `/dev/kvm` and at least 9 GiB free. Check access from your normal desktop terminal. A restricted command sandbox may hide KVM.
 
 ```bash
@@ -39,7 +41,7 @@ Use x86_64 Linux, hardware virtualization enabled in firmware, read and write ac
 
 Read the [Android SDK license](https://developer.android.com/studio/terms) before accepting the prompt. Only use `--accept-sdk-license` if you have already read and accepted those terms. Each user downloads Google's Android Emulator, platform tools and Android 16 AOSP system image directly. [The installer](provision.py) checks pinned SHA-256 hashes before unpacking about 1.2 GB of downloads. The first boot may take several minutes.
 
-Richy uses KVM, automatic graphics selection, two or four virtual CPUs and 2.5 or 3 GiB of RAM according to host capacity. It disables snapshots, audio, cameras and emulator metrics. The device retains installed apps and data across shutdowns. This x86_64 image has no Google Play Store or Play Services. Use a compatible single APK. Split packages and apps with only ARM native libraries may need a different build.
+Richy uses KVM, automatic graphics selection, two or four virtual CPUs and 2, 2.5 or 3 GiB of RAM according to available host capacity at each cold boot. It disables snapshots, audio, cameras and emulator metrics. The device retains installed apps and data across shutdowns. This x86_64 image has no Google Play Store or Play Services. Use a compatible single APK. Split packages and apps with only ARM native libraries may need a different build.
 
 ### Desktop menu
 

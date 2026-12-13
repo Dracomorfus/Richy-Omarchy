@@ -11,13 +11,14 @@
 | Per-chat checkpoints, sourced task memory and local regression checks | Codex chat, login on workspace 1, a shared drop-down, configurable shortcuts and local F8 dictation |
 | Seven project skills for desktop tasks, navigation, testing and development | Native file previews, interactive reports, background browsing and public social searches |
 | Test results, run comparisons and recurring failure reports | Git worktrees for shared workers, GitHub Issues and Projects, Linear and Langfuse |
+| Hardware sizing for virtual machines | Guided provisioning, encrypted backups and on-demand Google Drive or private GitHub sync |
 | A single test workflow with separate results for each target | Android 16, mobile Chromium and an interactive Windows VM tester |
 
 **Quick keys.** Optionally [install Super + backtick or choose another shortcut](#desktop-and-voice) to toggle Richy. In Richy Terminal, use **Ctrl+B**, then **D** to detach. With [voice setup](#desktop-and-voice), **F8** starts dictation, **Enter** inserts a draft and **Esc** cancels. The [shortcut guide](FEATURES.md#keyboard-shortcuts) distinguishes Richy controls from Omarchy and Windows bindings.
 
 ## Get started
 
-[First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Test by use](#test-by-use) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
+[First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Backup and sync](#backups-and-workspace-sync) · [VM provisioning](#guided-vm-provisioning) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Test by use](#test-by-use) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
 
 | If you want to… | Start here |
 | --- | --- |
@@ -34,7 +35,7 @@ Use a terminal in [Omarchy](https://omarchy.org/). Steps 1–3 verify a local in
 ### 1. Install the tools
 
 ```bash
-omarchy pkg add git python openai-codex tmux desktop-file-utils fd
+omarchy pkg add git python openai-codex tmux desktop-file-utils fd gnupg
 ```
 
 Richy uses Python 3.11 or newer. The checks use `desktop-file-validate` and `fd`. The launcher uses `tmux` to keep your chat open when you detach.
@@ -207,6 +208,38 @@ To give Richy **Super + backtick** instead, explicitly replace just the default 
 ```
 
 Removing the override lets Omarchy handle the Quake shortcut again. Existing windows, the launcher and downloaded voice files remain. To stop the attention watcher separately, run `systemctl --user disable --now richy-attention.path`. If you have a hand-configured installation, review its launchers and keybindings before enabling these options.
+
+## Backups and workspace sync
+
+Run `./richy backup setup` from a trusted checkout, or choose encrypted backups in `./richy setup`. Choose a destination before saving anything. The default for an unconfigured checkout is local.
+
+| Destination | Preparation | Where snapshots go |
+| --- | --- | --- |
+| Local | Install GnuPG with `omarchy pkg add gnupg` if missing. All destinations use it. | `~/.local/share/richy/backups/` |
+| GitHub | Install `github-cli`, run `gh auth login --hostname github.com --web` and choose `github`. Confirm creation of a new private repository, or choose an existing dedicated private repository you own with an initial commit. | A separate repo such as `richy-backups`. Richy checks ownership and privacy before transfers. It never changes your project remote. |
+| Google Drive | Install `rclone` and choose `drive`. Open [rclone config](https://rclone.org/drive/) when prompted. Add a Google Drive remote such as `personal`, finish sign-in and enter its name. Choose a private folder location in your own account. | The `Richy-Backups` folder at the configured remote's root. Use the same destination on each machine. |
+
+**Save a snapshot** with `./richy backup save`. Keep the passphrase in a password manager. Richy cannot recover it. Each save creates a new encrypted file, checks that it decrypts and reads it back from the destination. Run `./richy backup list` to see names in reverse timestamp order.
+
+**Restore on another machine** by installing Richy, running `./richy backup setup` and selecting the same destination. For GitHub, decline creating another repo. Run `./richy backup restore` for the newest snapshot or `./richy backup restore NAME` for a specific one. Check the preferences and optional shortcut preview before confirming. Richy saves a local encrypted recovery copy first, using the same passphrase. Use `./richy backup list --local` and `./richy backup restore NAME --local` to recover earlier preferences. Check `./richy setup --check`, sign in to services separately and reinstall optional tools as needed.
+
+**Sync on demand** with `./richy backup sync`. It compares the newest snapshot with this checkout. If they differ, review the summary and choose `save` to upload, `restore` to pull, or Enter to cancel. On an empty destination it offers the first save. If each machine has new notes, restore to add the other machine's notes, then sync again to save the combined set. Conflicting records under the same name stop the restore. No background sync or remote deletion runs.
+
+- Includes tracker and tracing preferences, board and filing choices, worker slots and managed desktop preferences such as shortcuts and login startup. A saved GitHub tracker requires a matching workspace origin. A restore may re-enable reporting on future runs, so review the settings first.
+- Optionally includes Richy's dated Markdown notes and handoffs. They can contain private information. Review them before opting in. Matching records are retained, and restore never removes existing records. Use the same option on each device.
+- Excludes sign-in files, environment files, VM images and passwords, SDKs, browser profiles, raw desktop configuration, per-chat pointers, task state databases, code and arbitrary workspace files. Keep source code in your own Git repo. This is a preferences and notes backup, with a 700 KB limit per snapshot. Start a new dedicated GitHub repo before the root reaches 1,000 entries.
+- To stop using a cloud destination, run `./richy backup setup` and select `local`. Old snapshots remain available at their original destination.
+
+## Guided VM provisioning
+
+Start with `./richy vm plan` in your normal Omarchy terminal. It inspects accessible CPUs, total and available RAM, Linux resource limits, free disk space, KVM access and existing installations. Review `blocked` for each guest. If `simultaneous` is false, use one guest at a time. The estimate reserves a CPU and at least 2 GiB of available memory for the host. A sandbox can hide KVM.
+
+| Command | What happens |
+| --- | --- |
+| `./richy vm windows` | Reuse the existing VM or confirm a new native installation. Enter the recommended RAM, CPU count and 64G disk in Omarchy's prompts. A new guest needs 74 GiB free including installation overhead. Choose whether to preview the workspace 5 viewer, Power Saver pause and startup boost, then stage guest tools. Existing VM allocations stay intact. |
+| `./richy vm android` | Reuse the SDK or review Google's terms before downloading Android 16. Choose a launcher and an optional Settings test on an idle phone. Every cold boot recalculates 2 or 4 virtual CPUs and 2–3 GiB of RAM. It stops before boot if capacity is insufficient. |
+
+The guides can also run from interactive `./richy setup`. They do not automatically accept licenses, sign in, resize disks or stop existing guests. Use the detailed instructions below for manual setup and guest verification.
 
 ## Windows test environment
 
