@@ -8,6 +8,8 @@ import signal
 import subprocess
 import threading
 
+import connections
+
 
 def _git(repo, *args, input=None):
     result = subprocess.run(
@@ -127,6 +129,9 @@ def _interrupt_on_termination():
 def _execute(tree, prompt):
     lock_fd = os.environ.get("RICHY_WORKER_LOCK_FD")
     args = ["codex", "--ask-for-approval", "never", "exec", "--sandbox", "workspace-write", "--ephemeral", "-"]
+    model = connections.read(tree).get("model")
+    if model:
+        args[1:1] = ["--model", model]
     with _interrupt_on_termination():
         proc = subprocess.Popen(args, cwd=tree, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True,

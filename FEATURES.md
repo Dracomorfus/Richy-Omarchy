@@ -8,6 +8,8 @@ Start with the public clone on Omarchy. You can check the installation, list the
 
 | Task | What Richy does | Start here |
 | --- | --- | --- |
+| Set a model for future sessions | Choose a model for new Richy chats and workers or keep the Codex default. | [Model selection](README.md#choose-a-model) |
+| Update Richy | Preview a release, test it before installation and roll back if needed. Optionally stage updates daily and activate on the next new chat. | [Updates](README.md#update-richy) with `./richy update check` |
 | Back up or restore a workspace | Save encrypted Richy settings locally, in a dedicated private GitHub repository or on Google Drive. Include notes and handoffs by choice. | [Backup and sync](README.md#backups-and-workspace-sync) with `./richy backup setup` |
 | Provision a test device | Shows the full optimized Windows CPU and RAM ceilings alongside native installer choices. Sizes Android on demand and releases phones started by the preview when it closes. | [Guided provisioning](README.md#guided-vm-provisioning) with `./richy vm plan` |
 | Return to a conversation | Restores the current chat’s checkpoint and sourced task facts. The optional Codex hook also runs after compaction. `./richy status` shows the latest workspace handoff across chats. | [Chat recovery](01_resume/CONTEXT.md) and [task memory](memory/CONTEXT.md) |
@@ -71,11 +73,6 @@ For all three, use `./richy test-use run all`. A pending Windows case returns ex
 | Move the drop-down from Super + backtick to a free shortcut. | The original Quake toggle works again. |
 | Use F8 to dictate a draft, then cancel another. | Neither action sends a message automatically. |
 
-**Remaining proposals.** These changes have no scheduled release date.
+**Also available.** Choose a [persistent model](README.md#choose-a-model) and opt into [automatic updates](README.md#automatic-updates).
 
-| Priority | Proposed change | How to verify it |
-| --- | --- | --- |
-| 1 | Offer the three Windows guest shortcuts. | Test resume, memory and handoff in the guest. Verify the host bindings stay unchanged. |
-| 2 | Offer a persistent model preference during setup. | Start a new chat and verify the selection persists. Preserve the current Codex setting when skipped. |
-
-The current launcher respects the model already configured in Codex. To try the existing features, begin with the [installation checks](README.md#3-run-the-local-checks).
+**Remaining proposal.** Offer the three Windows guest shortcuts in setup. Verify resume, memory and handoff inside Windows and confirm the host bindings stay unchanged. No release date is scheduled.

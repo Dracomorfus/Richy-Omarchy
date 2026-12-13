@@ -18,7 +18,7 @@
 
 ## Get started
 
-[First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Backup and sync](#backups-and-workspace-sync) · [VM provisioning](#guided-vm-provisioning) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Test by use](#test-by-use) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
+[First-time setup](#first-time-setup) · [Model selection](#choose-a-model) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Backup and sync](#backups-and-workspace-sync) · [VM provisioning](#guided-vm-provisioning) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Test by use](#test-by-use) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
 
 | If you want to… | Start here |
 | --- | --- |
@@ -79,13 +79,28 @@ codex login status || codex login
 ./_tools/terminal
 ```
 
-Complete sign-in with your own account. Enter device codes only on the provider's sign-in page. The launcher runs Codex in a workspace-write sandbox with on-request approvals and uses your configured model and reviewer. A new chat should list the skills, report readiness and wait for a task.
+Complete sign-in with your own account. Enter device codes only on the provider's sign-in page. The launcher runs Codex in a workspace-write sandbox with on-request approvals and uses your [saved model choice](#choose-a-model) and configured reviewer. A new chat should list the skills, report readiness and wait for a task.
 
 Try this first.
 
 > Read my latest local regression report. Summarize what passed, what failed and which checks used fixtures. Keep the results local.
 
 Review **Recovering this Richy chat** under `/hooks` in Codex to enable the [project hook](.codex/hooks.json) when resuming a chat or compacting its context. Use `/model` to check your model. Press **Ctrl+B** then **D** to detach. Run `./_tools/terminal` to reattach.
+
+## Choose a model
+
+In `./richy setup`, select a model by number from Codex's local list or type an ID your account supports. If there is no cached list yet, use the model ID or sign in to Codex and run setup again. Press Enter to preserve the current choice. Type `default` to follow Codex's own settings.
+
+For scripted setup, replace `MODEL_ID` before running the first command.
+
+```bash
+./richy setup --non-interactive --model MODEL_ID
+./richy setup --check
+```
+
+The `model` field shows the saved choice. New Richy chats and coding workers use it across launches and reboots. Linked Git worktrees share the preference. Reattaching to tmux keeps the current conversation. End the chat and start a fresh one to try the new model, then check `/model` inside Codex. This preference leaves unrelated Codex projects, the approval reviewer and sandbox settings alone.
+
+To remove the override, run `./richy setup --non-interactive --model default`. If a model is unavailable after changing accounts or restoring a backup, select another ID or reset it from an ordinary terminal. The installer validates the format. Access depends on the account.
 
 ## Your own repository
 
@@ -225,7 +240,7 @@ Run `./richy backup setup` from a trusted checkout, or choose encrypted backups 
 
 **Sync on demand** with `./richy backup sync`. It compares the newest snapshot with this checkout. If they differ, review the summary and choose `save` to upload, `restore` to pull, or Enter to cancel. On an empty destination it offers the first save. If each machine has new notes, restore to add the other machine's notes, then sync again to save the combined set. Conflicting records under the same name stop the restore. No background sync or remote deletion runs.
 
-- Includes tracker and tracing preferences, board and filing choices, worker slots and managed desktop preferences such as shortcuts and login startup. A saved GitHub tracker requires a matching workspace origin. A restore may re-enable reporting on future runs, so review the settings first.
+- Includes the saved model choice, tracker and tracing preferences, board and filing choices, worker slots and managed desktop preferences such as shortcuts and login startup. A saved GitHub tracker requires a matching workspace origin. A restore may re-enable reporting on future runs, so review the settings first.
 - Optionally includes Richy's dated Markdown notes and handoffs. They can contain private information. Review them before opting in. Matching records are retained, and restore never removes existing records. Use the same option on each device.
 - Excludes sign-in files, environment files, VM images and passwords, SDKs, browser profiles, raw desktop configuration, per-chat pointers, task state databases, code and arbitrary workspace files. Keep source code in your own Git repo. This is a preferences and notes backup, with a 700 KB limit per snapshot. Start a new dedicated GitHub repo before the root reaches 1,000 entries.
 - To stop using a cloud destination, run `./richy backup setup` and select `local`. Old snapshots remain available at their original destination.
@@ -371,21 +386,36 @@ Connection choices live inside the Git directory and are shared by linked worktr
 
 ## Update Richy
 
-From a clean `main` branch, run the following to update from your configured origin.
+Run these commands from the checkout you want to update. **Use an origin you trust.** Applying or staging an update runs the candidate's code and tests as your user. Review `git remote get-url origin` locally before opting in. Richy checks only `origin/main` and accepts a single GitHub HTTPS or SSH URL without embedded credentials, or a local Git mirror.
+
+### Automatic updates
+
+Choose automatic updates in `./richy setup`, or enable them explicitly.
 
 ```bash
-git status --short --branch
-git pull --ff-only origin main
-./richy setup --check
-./richy regress --offline
+./richy setup --non-interactive --auto-updates on
+./richy update status
 ```
 
-For a public clone, `origin` is the published version. For a private copy, this updates only from your own repository.
+1. A per-checkout systemd user timer checks daily, with up to 15 minutes of random delay. Missed checks run when the user timer becomes active again. Private remotes need noninteractive Git access.
+2. On a clean `main`, Richy checks for a fast-forward and runs `./richy setup --check` and `./richy regress --offline` in a temporary clone with a fresh home. Failed candidates leave your checkout unchanged.
+3. The next **new Richy Terminal chat** installs the exact tested commit, checks setup and skills, and starts the launcher again. Reattaching to an existing session keeps it running. No chat is restarted by the timer.
 
-- **Public clone with a private origin and an upstream remote** — run `git fetch upstream` and review `git diff main...upstream/main`. If appropriate, run `git merge --ff-only upstream/main`. If your history has diverged, integrate the changes on a review branch. Repeat the checks before pushing to your own origin.
-- **Template copy** — your history is independent. Compare the published files with your copy and apply the changes you want on a review branch. Recheck your local configuration before merging.
+Use `./richy update stage` to run the scheduled check now. `./richy update status` shows the configured schedule, timer name, pending revisions and rollback state. Inspect the timer with `systemctl --user status TIMER_NAME`. Disable the schedule and discard pending activation with `./richy setup --non-interactive --auto-updates off`. Enabling a schedule is a local decision and does not transfer through backups.
 
-Run `./richy setup` to change integrations or refresh optional dependencies.
+### Manual updates and recovery
+
+| Command | Behavior |
+| --- | --- |
+| `./richy update check` | Fetch a preview with the commit IDs, up to 20 change summaries and diff statistics. Keeps working files intact. |
+| `./richy update apply` | Fetch, test and install the current candidate immediately. Use this when the checkout is idle. |
+| `./richy update rollback` | Restore the previous code revision if the last installed update is still at the tip of a clean main branch. The timer skips that failed or reverted revision until another release arrives. Manual apply can retry it. |
+
+If installed checks fail, Richy attempts the same rollback automatically. Changes to the working tree, a different branch or a moved commit stop installation or rollback. Resolve local changes yourself and run `./richy update status` before retrying. Code rollback leaves preferences, credentials, notes and external dependencies alone. Use [encrypted recovery copies](#backups-and-workspace-sync) for settings.
+
+For a private copy, `origin` points to **your** repository. Review public changes with `git fetch upstream` and `git diff main...upstream/main` if you have an upstream remote. Integrate any wanted changes into your own main branch. Template copies have independent history. Changing the trusted origin requires reviewing the URL and enabling updates again. The updater never pushes to a remote.
+
+If your clone predates this feature, first check that `git status --short --branch` shows clean `main`, run `git pull --ff-only origin main`, then run `./richy setup --check` and `./richy regress --offline`.
 
 ## Troubleshooting
 

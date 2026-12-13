@@ -2,7 +2,17 @@
 set -eu
 cd -- "$(dirname -- "$0")/.."
 if [[ -t 0 && -t 1 ]]; then
+  # Only switch revisions before starting a chat. Restart this launcher if it changed.
+  old=$(git rev-parse HEAD)
+  ./richy update activate || echo 'Update deferred. Run ./richy update status to review.' >&2
+  if [[ $(git rev-parse HEAD) != "$old" ]]; then
+    exec ./_tools/agent
+  fi
   ./richy setup --first-run || echo 'Setup incomplete. You can retry with ./richy setup.'
 fi
-# Keep the user's configured Codex reviewer and model.
-exec codex --sandbox workspace-write --ask-for-approval on-request 'Start Richy. Read AGENTS.md and 01_resume/CONTEXT.md. Recover only this chat using ./richy resume and list the project skills using ./richy skills. Briefly report readiness, then wait for my request. Leave the workspace as you found it during this startup check.'
+model=$(./richy setup --print-model)
+args=()
+if [[ -n $model ]]; then
+  args+=(--model "$model")
+fi
+exec codex "${args[@]}" --sandbox workspace-write --ask-for-approval on-request 'Start Richy. Read AGENTS.md and 01_resume/CONTEXT.md. Recover only this chat using ./richy resume and list the project skills using ./richy skills. Briefly report readiness, then wait for my request. Leave the workspace as you found it during this startup check.'

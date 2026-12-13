@@ -23,7 +23,7 @@ LOCAL = Path.home() / ".local/share/richy/backups"
 LIMIT = 700_000  # Leave room for base64 in GitHub's Contents API.
 NAME = re.compile(r"richy-[0-9]{8}T[0-9]{12}Z-[a-f0-9]{12}\.gpg")
 NOTE = re.compile(r"(memory/entries|03_handoff/records)/[0-9]{8}T[0-9]{12}Z-[a-f0-9]{32}\.md")
-PREFS = {"tracker", "langfuse", "slots", "project", "repository", "auto_file"}
+PREFS = {"tracker", "langfuse", "slots", "project", "repository", "auto_file", "model"}
 DESKTOP = {"shortcut", "terminal_shortcut", "global_command", "autostart", "replace_quake"}
 
 

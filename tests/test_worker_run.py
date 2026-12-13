@@ -126,5 +126,15 @@ mkdir owned; touch owned/good
                 proc.wait()
 
 
+    def test_shared_model_reaches_worker_without_overriding_approval_flags(self):
+        worker_run.connections.save(self.repo, dict(worker_run.connections.DEFAULTS, model="demo-model"))
+        self.codex("""test "$*" = '--model demo-model --ask-for-approval never exec --sandbox workspace-write --ephemeral -'
+cat >/dev/null
+echo ok >owned
+""")
+        worker_run.run(self.repo, self.job, "Test model")
+        self.assertEqual((self.tree / "owned").read_text(), "ok\n")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -27,10 +27,10 @@ RUNS = ROOT / ".richy-runtime/regression"
 # Top-level CLI commands are discovered from the actual help, and skills from
 # the same workspace the user sees. Extra desktop entry points have no CLI verb.
 DESKTOP = {"agent", "terminal", "dictate"}
-HELPERS = {"vm", "backup", "attention", "dictate", "launcher_check", "task_state", "terminal_width",
+HELPERS = {"updater", "vm", "backup", "attention", "dictate", "launcher_check", "task_state", "terminal_width",
            "workers", "worker_claims", "worker_linear", "worker_run", "worker_github",
            "setup", "connections", "install_desktop", "desktop_options", "voice_setup", "improve", "project_board"}
-MODULES = {"test_vm": "vm", "test_backup": "backup",
+MODULES = {"test_update": "update", "test_vm": "vm", "test_backup": "backup",
            "test_use_workflow": "test-use", "test_phone": "phone", "test_windows": "windows", "test_by_use": "test-use", "test_terminal_width": "terminal-width",
            "test_launcher_check": "check-launcher", "test_task_state": "state",
            "test_worker_claims": "workers", "test_worker_run": "workers",

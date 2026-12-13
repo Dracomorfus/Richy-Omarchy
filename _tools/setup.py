@@ -17,6 +17,7 @@ import connections
 import desktop_options
 import install_desktop
 import worker_github
+import updater
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV = Path.home() / ".local/share/richy/langfuse.env"
@@ -109,6 +110,8 @@ def doctor(settings, online):
               "social_installed": (SOCIAL / "node_modules/api-anything/package.json").is_file(),
               "problems": problems}
     result.update({k: settings[k] for k in ("slots", "project") if k in settings})
+    result["model"] = settings.get("model", "default")
+    result["auto_updates"] = updater.enabled(ROOT)
     result["auto_file"] = settings.get("auto_file", False)
     if settings["tracker"] == "github":
         result["repository"] = settings["repository"]
@@ -150,6 +153,37 @@ def doctor(settings, online):
     return 1 if problems else 0
 
 
+def choose_model(current):
+    # The local Codex catalog is a convenience. Fresh sign-ins may not have one yet.
+    home = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex")
+    choices = []
+    try:
+        rows = json.loads((home / "models_cache.json").read_text())["models"]
+        for row in rows:
+            if row.get("visibility") == "list":
+                choices.append(connections.model_id(row["slug"]))
+    except (OSError, KeyError, ValueError, AttributeError, TypeError):
+        choices = []
+    print("\nModel for new Richy chats and workers in this clone. Use default to follow Codex.")
+    for i, name in enumerate(choices, 1):
+        print(f"  {i}. {name}")
+    while True:
+        value = input(f"Model ID or number [{current or 'default'}] ").strip()
+        if not value:
+            return current
+        if value == "default":
+            return None
+        if value.isascii() and value.isdigit():
+            if len(value) < 6 and 1 <= int(value) <= len(choices):
+                return choices[int(value) - 1]
+            print("Choose a listed number or type a model ID.")
+            continue
+        try:
+            return connections.model_id(value)
+        except ValueError as exc:
+            print(exc)
+
+
 def choose_tracker(current):
     print("\nWorker status can update one comment per issue. Git claims always use origin.")
     print("  github   GitHub Issues on your own repository (see README.md to set up origin)")
@@ -177,6 +211,9 @@ def main():
     modes.add_argument("--verify", action="store_true", help="also test enabled connections without publishing")
     modes.add_argument("--first-run", action="store_true", help=argparse.SUPPRESS)
     modes.add_argument("--non-interactive", action="store_true", help="apply only the specified settings")
+    modes.add_argument("--print-model", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--model", type=connections.model_id, help="model ID for new chats and workers, or default")
+    parser.add_argument("--auto-updates", choices=("on", "off"), help="stage tested updates daily for new chats")
     parser.add_argument("--tracker", choices=connections.TRACKERS)
     parser.add_argument("--project", type=int, help="linked private GitHub Project number, 0 to disable")
     parser.add_argument("--slots", type=int, help="planned concurrent claims, 0 for unknown")
@@ -189,8 +226,11 @@ def main():
     if args.first_run and connections.settings_file(ROOT).exists():
         return 0
     settings = connections.read(ROOT)
+    if args.print_model:
+        print(settings.get("model", ""))
+        return 0
     if args.check or args.verify or args.desktop_plan:
-        if (args.tracker or args.langfuse or args.social or args.auto_file
+        if (args.model or args.auto_updates or args.tracker or args.langfuse or args.social or args.auto_file
                 or (not args.desktop_plan and desktop_options.requested(args))
                 or args.project is not None or args.slots is not None):
             parser.error("Use a separate setup command to make changes.")
@@ -278,6 +318,13 @@ def main():
         args.desktop = True
     if custom or guided:
         desktop_options.configure(ROOT, args, yes if guided else None)
+    model = settings.get("model")
+    if args.model is not None:
+        model = None if args.model == "default" else args.model
+    elif interactive:
+        model = choose_model(model)
+    if model:
+        data["model"] = model
     connections.save(ROOT, data)
     if args.social or (interactive and yes("Install API Anything and MCP dependencies with npm?")):
         subprocess.run(["npm", "ci", "--ignore-scripts", "--prefix", SOCIAL], check=True)
@@ -292,6 +339,22 @@ def main():
                         print(f"Setup incomplete. Retry with ./richy vm {guest}.")
         if yes("Set up encrypted backups on local disk, a private GitHub repo or Google Drive?"):
             subprocess.run([ROOT / "richy", "backup", "setup"], check=True)
+    schedule = args.auto_updates
+    if interactive and schedule is None:
+        if updater.enabled(ROOT):
+            if yes("Disable automatic updates for this checkout?"):
+                schedule = "off"
+        else:
+            try:
+                source = updater.origin(ROOT)
+            except ValueError:
+                print("Set a supported origin to enable automatic updates.")
+            else:
+                print(f"Automatic updates test code daily from {source} (main) and install on a new chat.")
+                if yes("Trust this origin and enable automatic updates?"):
+                    schedule = "on"
+    if schedule is not None:
+        updater.configure(ROOT, schedule == "on")
     print("Use ./richy vm plan for sizing or ./richy backup setup for encrypted backups.")
     print("Preferences saved for this clone. Review the recovery hook in Codex /hooks.")
     print("For an optional Windows test desktop run ./richy windows check and see _tools/windows/CONTEXT.md.")

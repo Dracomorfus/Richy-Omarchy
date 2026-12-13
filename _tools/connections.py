@@ -42,6 +42,12 @@ def settings_file(repo):
     return Path(result.stdout.strip()) / "richy-settings.json"
 
 
+def model_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/+-]{0,127}", value):
+        raise ValueError("Enter a model ID without spaces or flags, or use default.")
+    return value
+
+
 def validate(data):
     if (not isinstance(data, dict) or data.get("tracker") not in TRACKERS
             or type(data.get("langfuse")) is not bool):
@@ -49,6 +55,8 @@ def validate(data):
     if data["tracker"] == "github" and (not isinstance(data.get("repository"), str) or not re.fullmatch(
             r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", data["repository"])):
         raise ValueError("Missing GitHub repository. Run ./richy setup.")
+    if "model" in data:
+        model_id(data["model"])
     for key in ("project", "slots"):
         if key in data and (type(data[key]) is not int or data[key] < 1):
             raise ValueError(f"Invalid {key} in Richy settings.")

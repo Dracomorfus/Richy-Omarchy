@@ -144,3 +144,12 @@ class Backup(unittest.TestCase):
         p = subprocess.run([ROOT / "richy", "backup", "save"], capture_output=True, stdin=subprocess.DEVNULL)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn(b"terminal", p.stderr)
+
+    def test_model_roundtrip_without_timer_authorization(self):
+        b.connections.save(self.repo, dict(b.connections.DEFAULTS, model="example-1"))
+        prefs = b.capture(False)
+        self.assertEqual(prefs["preferences"]["model"], "example-1")
+        with self.assertRaises(ValueError):
+            b.check(dict(prefs, preferences=dict(prefs["preferences"], auto_updates=True)))
+        with self.assertRaises(ValueError):
+            b.check(dict(prefs, preferences=dict(prefs["preferences"], model="--flag")))

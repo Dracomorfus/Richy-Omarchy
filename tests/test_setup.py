@@ -65,17 +65,19 @@ class Setup(unittest.TestCase):
                 patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
                 patch.object(sys, "argv", ["setup", "--first-run"]), \
                 patch.object(onboarding.os, "umask"), patch.object(onboarding, "doctor", return_value=0), \
-                patch("builtins.input", side_effect=["github", "y", "n", "0", "n", "n", "n", "n", "n", "n"]) as ask:
+                patch("builtins.input", side_effect=["github", "y", "n", "0", "n", "n", "", "n", "n", "n", "n", "n"]) as ask:
             self.assertEqual(onboarding.main(), 0)
             self.assertIn("Langfuse", ask.call_args_list[4].args[0])
             saved = self.settings.read_bytes()
             self.assertEqual(json.loads(saved)["repository"], "demo/Richy")
             self.assertEqual(onboarding.main(), 0)
-            self.assertEqual(ask.call_count, 10)
-            self.assertIn("Android", ask.call_args_list[-2].args[0])
-            self.assertIn("Google Drive", ask.call_args_list[-1].args[0])
+            self.assertEqual(ask.call_count, 12)
+            self.assertIn("Model ID", ask.call_args_list[6].args[0])
+            self.assertIn("automatic updates", ask.call_args_list[-1].args[0])
+            self.assertIn("Android", ask.call_args_list[-3].args[0])
+            self.assertIn("Google Drive", ask.call_args_list[-2].args[0])
             with patch.object(sys, "argv", ["setup"]):
-                ask.side_effect = ["", "", "", "", "", "", "", "n", "n", "n"]
+                ask.side_effect = ["", "", "", "", "", "", "", "", "n", "n", "n", "n"]
                 self.assertEqual(onboarding.main(), 0)
                 self.assertEqual(self.settings.read_bytes(), saved)
 
@@ -118,7 +120,7 @@ class Setup(unittest.TestCase):
         with patch.object(onboarding, "ROOT", self.repo), patch.object(onboarding, "offer_login") as login, \
                 patch.object(sys, "stdin"), patch.object(sys, "stdout"), patch.object(sys, "argv", ["setup"]), \
                 patch.object(onboarding.os, "umask"), patch.object(onboarding, "doctor", return_value=0), \
-                patch("builtins.input", side_effect=["github", "", "n", "n", "n", "n", "n"]):
+                patch("builtins.input", side_effect=["github", "", "n", "n", "", "n", "n", "n", "n"]):
             self.assertEqual(onboarding.main(), 0)
             self.assertEqual(json.loads(self.settings.read_text()), {"tracker": "none", "langfuse": False})
             self.assertEqual([call.args[0] for call in login.call_args_list], ["codex"])
@@ -309,7 +311,7 @@ esac""")
                 patch.object(sys, "argv", ["setup"]), patch.object(onboarding.os, "umask"), \
                 patch.object(onboarding, "doctor", return_value=0), patch.dict("os.environ", self.env, clear=True), \
                 patch("builtins.input", side_effect=["none", "n", "y", "y", "y", "y", "", "n",
-                                                    "super+alt+y", "super+alt+r", "n", "n", "n", "n"]), \
+                                                    "super+alt+y", "super+alt+r", "n", "", "n", "n", "n", "n"]), \
                 patch.object(onboarding.desktop_options, "reload_config"), \
                 patch.object(onboarding.desktop_options.voice_setup, "install") as voice:
             self.assertEqual(onboarding.main(), 0)
@@ -358,3 +360,48 @@ esac""")
         self.assertTrue(helper.matches({"modmask": 65, "keycode": 49}, "SUPER+SHIFT+GRAVE"))
         self.assertTrue(helper.matches({"modmask": 64, "keycode": 27}, "SUPER+R"))
         self.assertFalse(helper.matches({"modmask": 64, "key": "R", "submap": "resize"}, "SUPER+R"))
+
+    def test_model_survives_new_launchers_and_unrelated_setup(self):
+        self.shim("codex", 'printf "%s\\n" "$@"')
+        self.cli("--non-interactive", "--model", "demo-2.1")
+        self.cli("--non-interactive", "--slots", "2")
+        self.assertEqual(json.loads(self.cli("--check"))["model"], "demo-2.1")
+
+        def launch():
+            return subprocess.check_output([self.tools / "agent"], cwd=self.home, env=self.env,
+                                           stdin=subprocess.DEVNULL, text=True).splitlines()
+
+        for _ in range(2):
+            self.assertEqual(launch()[:2], ["--model", "demo-2.1"])
+        self.cli("--non-interactive", "--model", "default")
+        self.assertNotIn("--model", launch())
+        self.assertNotIn("model", json.loads(self.settings.read_text()))
+        self.assertFalse((self.home / ".codex/config.toml").exists())
+
+    def test_catalog_numbers_keep_reset_and_direct_model_entry(self):
+        catalog = self.home / "models_cache.json"
+        catalog.write_text(json.dumps({"models": [{"slug": "private", "visibility": "hide"},
+                                                 {"slug": "example-1", "visibility": "list"}]}))
+        with patch.dict("os.environ", CODEX_HOME=str(self.home)), patch("builtins.print"), \
+                patch("builtins.input", side_effect=["2", "1", "", "default", "test-2"]):
+            self.assertEqual(onboarding.choose_model(None), "example-1")
+            self.assertEqual(onboarding.choose_model("example-1"), "example-1")
+            self.assertIsNone(onboarding.choose_model("example-1"))
+            catalog.unlink()
+            self.assertEqual(onboarding.choose_model(None), "test-2")
+
+    def test_invalid_model_and_read_only_options_keep_settings(self):
+        self.cli("--non-interactive", "--model", "first")
+        saved = self.settings.read_bytes()
+        for args in (["--non-interactive", "--model=--bad"], ["--non-interactive", "--model", "with spaces"],
+                     ["--check", "--model", "next"], ["--verify", "--auto-updates", "on"]):
+            self.cli(*args, ok=False)
+        self.assertEqual(self.settings.read_bytes(), saved)
+
+    def test_update_schedule_is_separate_from_portable_settings(self):
+        self.shim("systemctl")
+        self.cli("--non-interactive", "--auto-updates", "on")
+        self.assertTrue(json.loads(self.cli("--check"))["auto_updates"])
+        self.assertNotIn("auto_updates", json.loads(self.settings.read_text()))
+        self.cli("--non-interactive", "--auto-updates", "off")
+        self.assertFalse(json.loads(self.cli("--check"))["auto_updates"])
