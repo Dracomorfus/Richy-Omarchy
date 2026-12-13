@@ -41,7 +41,7 @@ Use x86_64 Linux, hardware virtualization enabled in firmware, read and write ac
 
 Read the [Android SDK license](https://developer.android.com/studio/terms) before accepting the prompt. Only use `--accept-sdk-license` if you have already read and accepted those terms. Each user downloads Google's Android Emulator, platform tools and Android 16 AOSP system image directly. [The installer](provision.py) checks pinned SHA-256 hashes before unpacking about 1.2 GB of downloads. The first boot may take several minutes.
 
-Richy uses KVM, automatic graphics selection, two or four virtual CPUs and 2, 2.5 or 3 GiB of RAM according to available host capacity at each cold boot. It disables snapshots, audio, cameras and emulator metrics. The device retains installed apps and data across shutdowns. This x86_64 image has no Google Play Store or Play Services. Use a compatible single APK. Split packages and apps with only ARM native libraries may need a different build.
+Richy uses KVM, automatic graphics selection, two or four virtual CPUs and 2–4 GiB of RAM according to available host capacity at each cold boot. With at least 8 accessible logical CPUs, 15 GiB usable RAM and 8 GiB available, the phone uses 4 vCPUs and 4 GiB. It reduces the allocation under pressure and leaves at least 2 GiB available at sizing time. It reserves nothing while stopped. It disables snapshots, audio, cameras and emulator metrics. The device retains installed apps and data across shutdowns. This x86_64 image has no Google Play Store or Play Services. Use a compatible single APK. Split packages and apps with only ARM native libraries may need a different build.
 
 ### Desktop menu
 
@@ -52,7 +52,7 @@ Richy uses KVM, automatic graphics selection, two or four virtual CPUs and 2, 2.
 
 Search the application menu for **Richy Phone**. The app starts in Web mode. **Android** starts the selected device or connects to it. You can also go directly to Android with `./richy phone launch --android`. Click to tap, drag to swipe and use the wheel to scroll. **Send** enters test text in a focused input. Android accepts short ASCII text. Use **Back**, **Home** and **Apps** to navigate.
 
-The GTK screen refreshes periodically. For smoother direct input, stop the Richy device and run `./richy phone start --window` to use the [Android Emulator window](https://developer.android.com/studio/run/emulator-commandline). Closing the GTK app ends its web session and leaves Android running. Use **Stop Android** or `./richy phone stop` to release resources.
+The GTK screen refreshes periodically. For smoother direct input, stop the Richy device and run `./richy phone start --window` to use the [Android Emulator window](https://developer.android.com/studio/run/emulator-commandline). Switching to Web or closing the GTK app stops an Android device the app started. Closing during startup also cancels the boot. A device started separately stays up when the preview closes. Use **Stop Android** or `./richy phone stop` to end a manually started session.
 
 ## Runtime and automated checks
 

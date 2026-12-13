@@ -14,7 +14,7 @@ Run these commands from your Richy checkout in an Omarchy terminal. The host int
 ./richy windows check
 ```
 
-Read `missing`, `native_vm_detected`, `owner_config` and `shared_folder`. Run on the physical host if a sandbox hides `/dev/kvm`. Enable virtualization in firmware if needed. A new VM needs enough space for the disk plus 10 GB of installation overhead. The native installer offers RAM, cores and storage choices. Leave resources available for Omarchy.
+Read `missing`, `native_vm_detected`, `owner_config` and `shared_folder`. Run on the physical host if a sandbox hides `/dev/kvm`. Enable virtualization in firmware if needed. A new VM needs enough space for the disk plus 10 GB of installation overhead. The [planner](../../README.md#guided-vm-provisioning) reports the full effective CPU and memory ceilings independently of current free RAM. It also shows the largest compatible native presets. Verify CPU priority and memory reclamation before using an optimized ceiling. During startup, the balloon driver may be unavailable. Allow for the desktop and boot overhead when choosing a fixed size.
 
 **Only for a new VM**, run the following in an interactive terminal.
 

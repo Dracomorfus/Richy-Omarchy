@@ -46,7 +46,8 @@ def inspect():
         if host["arch"] != "x86_64":
             issues.append("Requires x86_64")
         if not plan[name]:
-            issues.append("Insufficient CPU or available memory, close other VMs and retry")
+            issues.append("Windows requires at least 2 CPUs and 4 GiB of usable RAM" if name == "windows"
+                          else "Insufficient CPU or available memory, close other VMs and retry")
         if not plan["installed"][name] and host[name + "_free_gib"] < minimum:
             issues.append(f"Free at least {minimum} GiB for a new installation")
         if name == "windows" and not win["native_vm_detected"] and not shutil.which("omarchy-windows-vm"):
@@ -54,6 +55,10 @@ def inspect():
         plan["blocked"][name] = issues
     if plan["windows"]:
         plan["windows"]["disk_gib"] = 64
+        plan["windows"]["guidance"] = (
+            "Full CPU and RAM ceilings assume host priority and working memory reclamation. "
+            "Native choices are installer limits. Leave room for Omarchy during boot."
+        )
     return plan
 
 
@@ -62,10 +67,9 @@ def guide(name, yes):
     if plan["blocked"][name]:
         raise ValueError("; ".join(plan["blocked"][name]))
     spec = plan[name]
-    print(f'{name.title()} • {spec["cores"]} cores, {spec["ram_mib"]} MiB RAM')
-    if not plan["simultaneous"]:
-        print("Use one guest at a time at these sizes.")
     if name == "android":
+        print(f'Android on demand • {spec["cores"]} vCPUs, {spec["ram_mib"]} MiB RAM')
+        print("Close Richy Phone to release a device it started. No resources are reserved while stopped.")
         if not plan["installed"][name]:
             if not yes("Open Google's SDK terms and install Android 16 for this user (1.2 GB download)?"):
                 return
@@ -80,9 +84,13 @@ def guide(name, yes):
             run("test-use", "run", "android")
         print("Run ./richy phone start --window to open the emulator.")
         return
+    print(f'Optimized Windows ceiling • {spec["cores"]} vCPUs, {spec["ram_mib"]} MiB RAM')
+    print("Full capacity assumes host CPU priority and working guest memory reclamation.")
+    print("Leave boot headroom. Avoid running both guests at peak load.")
     if not plan["installed"][name]:
-        print(f'In Omarchy select {spec["ram_mib"] // 1024}G RAM, {spec["cores"]} cores, '
-              '64G disk. Set a unique password and use your own Windows license.')
+        print(f'Largest stock Omarchy choices: {spec["native_ram_gib"]}G RAM, '
+              f'{spec["native_cores"]} cores. Use a 64G disk, a unique password and your own license.')
+        print("Choose less RAM for a fixed allocation if the host would run short.")
         if not yes("Start the native Windows installer now?"):
             return
         run("windows", "install")

@@ -232,12 +232,16 @@ Run `./richy backup setup` from a trusted checkout, or choose encrypted backups 
 
 ## Guided VM provisioning
 
-Start with `./richy vm plan` in your normal Omarchy terminal. It inspects accessible CPUs, total and available RAM, Linux resource limits, free disk space, KVM access and existing installations. Review `blocked` for each guest. If `simultaneous` is false, use one guest at a time. The estimate reserves a CPU and at least 2 GiB of available memory for the host. A sandbox can hide KVM.
+Start with `./richy vm plan` in your normal Omarchy terminal. It inspects accessible CPUs, total and available RAM, Linux resource limits, free disk space, KVM access and existing installations. Review `blocked` for each guest. A sandbox can hide KVM.
+
+**Windows** gets all accessible logical CPUs and all usable RAM as its optimized ceiling. Foreground CPU priority and a working guest balloon driver matter. Reclamation can lag during boot, and idle reclamation alone cannot protect Omarchy from a busy guest. Keep enough RAM free for the desktop when choosing fixed allocations. The planner shows the largest stock installer choices separately in `native_cores` and `native_ram_gib`. The installer offers discrete RAM sizes. The plan does not resize an existing guest or verify that its optimizations are active.
+
+**Android** uses a separate budget only on demand. No RAM or CPUs are held while it is stopped. The full Windows ceiling leaves no guaranteed room for both guests at peak load, so `simultaneous` is false. You can run the phone while Windows is idle if the host has enough memory.
 
 | Command | What happens |
 | --- | --- |
-| `./richy vm windows` | Reuse the existing VM or confirm a new native installation. Enter the recommended RAM, CPU count and 64G disk in Omarchy's prompts. A new guest needs 74 GiB free including installation overhead. Choose whether to preview the workspace 5 viewer, Power Saver pause and startup boost, then stage guest tools. Existing VM allocations stay intact. |
-| `./richy vm android` | Reuse the SDK or review Google's terms before downloading Android 16. Choose a launcher and an optional Settings test on an idle phone. Every cold boot recalculates 2 or 4 virtual CPUs and 2–3 GiB of RAM. It stops before boot if capacity is insufficient. |
+| `./richy vm windows` | Reuse the existing VM or confirm a new native installation. Check Omarchy's available RAM and CPU options and select a 64G disk. A new guest needs 74 GiB free including installation overhead. Choose whether to preview the workspace 5 viewer, Power Saver pause and startup boost, then stage guest tools. Existing VM allocations stay intact. |
+| `./richy vm android` | Reuse the SDK or review Google's terms before downloading Android 16. Choose a launcher and an optional Settings test on an idle phone. Every cold boot recalculates 2 or 4 virtual CPUs and 2–4 GiB of RAM. Closing Richy Phone or switching to Web stops a phone the app started. A previously running device stays up. |
 
 The guides can also run from interactive `./richy setup`. They do not automatically accept licenses, sign in, resize disks or stop existing guests. Use the detailed instructions below for manual setup and guest verification.
 

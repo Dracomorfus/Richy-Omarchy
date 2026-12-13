@@ -22,6 +22,27 @@ sys.path.pop(0)
 
 
 class Phone(unittest.TestCase):
+    def test_close_before_launch_cancels_without_starting_android(self):
+        with (
+            tempfile.TemporaryDirectory() as home,
+            patch.object(android, "HOME", Path(home)),
+            patch.object(android, "dependencies", return_value={"android": True, "kvm": True}),
+            patch.object(android, "state", return_value={"state": "stopped"}),
+            patch.object(android.subprocess, "Popen") as launch,
+        ):
+            with self.assertRaisesRegex(core.PhoneError, "cancelled"), android.test_device(
+                "phone", use_running=True, boost=False, cancelled=lambda: True
+            ):
+                self.fail("Unexpected launch")
+            launch.assert_not_called()
+
+    def test_phone_close_does_not_stop_a_reused_device(self):
+        with patch.object(android, "state", return_value={"state": "ready", "profile": "phone"}), \
+                patch.object(android, "stop") as stop:
+            with android.test_device("phone", use_running=True, cancelled=lambda: False) as owner:
+                self.assertEqual(owner, "reused")
+            stop.assert_not_called()
+
     def test_settings_requires_accessible_foreground(self):
         displays = "mFocusedApp=ActivityRecord{0 com.android.settings/.Settings}\n"
         modal = "mCurrentFocus=Window{42 u0 Application Not Responding: com.android.systemui}"

@@ -4,6 +4,7 @@ import math
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 import gi
@@ -72,6 +73,8 @@ def coordinates(x, y, width, height, pixels):
 class Studio:
     def __init__(self, app, args):
         self.pool = ThreadPoolExecutor(max_workers=1)
+        self.phone = ExitStack()
+        self.attached = False
         self.busy = self.closed = self.refreshing = False
         self.last_poll = 0.0
         self.browser = self.data = self.pixels = None
@@ -214,7 +217,7 @@ class Studio:
         self.go_btn.set_label("Open app" if device else "Visit")
         self.entry.set_placeholder_text("Android package" if device else "Website address")
         self.tip.set_text(
-            "Drag to swipe. Closing this window leaves Android running."
+            "Drag to swipe. Leaving Android stops only a phone started here."
             if device
             else "Tap or scroll the screen. This Chromium session is temporary."
         )
@@ -286,7 +289,15 @@ class Studio:
         if self.mode == "android":
 
             def boot():
-                android.start(self.profile)
+                if self.closed:
+                    return
+                if self.attached and android.state()["state"] == "stopped":
+                    self.release_phone()
+                if not self.attached:
+                    self.phone.enter_context(
+                        android.test_device(self.profile, use_running=True, cancelled=lambda: self.closed)
+                    )
+                    self.attached = True
                 if self.android_landscape:
                     android.rotate(True)
                     self.android_landscape = False
@@ -297,6 +308,7 @@ class Studio:
             url = self.entry.get_text().strip() or "demo"
 
             def web():
+                self.release_phone()
                 if not self.browser:
                     self.browser = Browser()
                 return self.browser.request("new", url=url, profile=self.profile, landscape=self.landscape)
@@ -316,7 +328,7 @@ class Studio:
         updated = self.profiles[picker.get_selected()]
         if updated == self.profile:
             return
-        if self.busy or (self.mode == "android" and self.connected):
+        if self.busy or (self.mode == "android" and self.attached):
             picker.set_selected(self.profiles.index(self.profile))
             self.status.set_text(
                 "Stop Android before switching." if self.mode == "android" else "Wait for the preview."
@@ -452,14 +464,20 @@ class Studio:
 
         picker.open(self.win, None, selected)
 
+    def release_phone(self):
+        self.attached = False
+        self.phone.close()
+
     def shutdown(self):
         def stop():
             android.stop()
+            self.release_phone()
 
         self.task(stop, "Stopping Android…")
 
     def close(self, *_):
         self.closed = True
+        self.pool.submit(self.release_phone)
         self.pool.submit(lambda: self.browser.close() if self.browser else None)
         self.pool.shutdown(wait=False)
         return False

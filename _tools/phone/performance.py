@@ -38,18 +38,21 @@ def capacity():
 
 
 def budgets(cpus, total_mib, available_mib):
-    # Keep at least one CPU and 2 GiB available for Omarchy and emulator overhead.
+    """Windows gets a capacity ceiling. Only the on-demand phone needs a launch budget."""
+    windows = android = None
+    if cpus >= 2 and total_mib >= 4096:
+        # The stock Omarchy picker filters these discrete choices by MemTotal.
+        preset = max(gib for gib in (4, 8, 16, 32, 64) if gib * 1024 <= total_mib)
+        windows = dict(cores=cpus, ram_mib=total_mib, native_ram_gib=preset,
+                       native_cores=min(cpus, 99))
     usable = min(available_mib - 2048, total_mib * 2 // 3)
-    android = windows = None
     if cpus >= 3 and usable >= 2048:
         ram = 3072 if total_mib >= 11264 and usable >= 3072 else min(2560, usable // 512 * 512)
+        if cpus >= 8 and total_mib >= 15360 and available_mib >= 8192:
+            ram = 4096
         android = dict(cores=4 if cpus >= 8 and usable >= 4096 else 2, ram_mib=ram)
-    if cpus >= 3 and usable >= 4096:
-        windows = dict(cores=min(8, max(2, cpus // 2)),
-                       ram_mib=max(n for n in (4096, 8192, 16384) if n <= usable))
-    together = bool(android and windows and android["ram_mib"] + windows["ram_mib"] <= usable
-                    and android["cores"] + windows["cores"] < cpus)
-    return dict(android=android, windows=windows, simultaneous=together)
+    # There is no spare capacity if Windows actually consumes its entire ceiling.
+    return dict(android=android, windows=windows, simultaneous=False, android_on_demand=True)
 
 
 def resources():

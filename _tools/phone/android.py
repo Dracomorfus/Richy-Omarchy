@@ -176,8 +176,8 @@ def start(profile, window=False, timeout=300, *, gpu="auto", boost=True):
 
 
 @contextmanager
-def test_device(profile, use_running=False, *, gpu="auto", boost=True):
-    """Stop only the child this test created. Reusing an active phone is opt-in."""
+def test_device(profile, use_running=False, *, gpu="auto", boost=True, cancelled=None):
+    """Stop only the child this test or desktop session created."""
     current = state()
     if current["state"] == "uninstalled":
         raise PhoneError("Install Richy Phone with ./richy phone setup android first.")
@@ -191,7 +191,8 @@ def test_device(profile, use_running=False, *, gpu="auto", boost=True):
     owned = []
     with performance.boost(boost and dependencies()["kvm"]):
         try:
-            _start(profile, False, 300, gpu, owned)
+            options = {"cancelled": cancelled} if cancelled else {}
+            _start(profile, False, 300, gpu, owned, **options)
             yield "started"
         finally:
             if owned and owned[-1].poll() is None:
@@ -208,13 +209,15 @@ def test_device(profile, use_running=False, *, gpu="auto", boost=True):
                     child.wait(timeout=25)
 
 
-def _start(profile, window, timeout, gpu, owned=None):
+def _start(profile, window, timeout, gpu, owned=None, *, cancelled=None):
     if not dependencies()["android"]:
         raise PhoneError("Run ./richy phone setup android first.")
     if not dependencies()["kvm"]:
         raise PhoneError("Hardware acceleration needs read/write access to /dev/kvm.")
     with (HOME / ".start.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if cancelled and cancelled():
+            raise PhoneError("Android startup cancelled.")
         current = state()
         if owned is not None and current["state"] != "stopped":
             raise PhoneError("Another device started before this test. Leaving it running.")
@@ -261,6 +264,8 @@ def _start(profile, window, timeout, gpu, owned=None):
         stable_since = None
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
+            if cancelled and cancelled():
+                raise PhoneError("Android startup cancelled.")
             if child and child.poll() is not None:
                 raise PhoneError(f"Emulator exited during startup. See {HOME / 'boot.log'}.")
             try:
