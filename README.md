@@ -2,7 +2,7 @@
 
 **A Codex workspace that remembers where you left off.** Ask Richy to find a file, display a chart or work through a code change. Each chat gets its own checkpoint. A local test suite checks the tools and skills you rely on. For larger changes, you can coordinate workers in separate Git worktrees.
 
-[First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
+[First-time setup](#first-time-setup) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Test by use](#test-by-use) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)
 
 | If you want to… | Start here |
 | --- | --- |
@@ -14,7 +14,7 @@
 
 ## First-time setup
 
-Use a terminal in [Omarchy](https://omarchy.org/). You can run local checks before signing into anything. AI chat requires your own Codex access. GitHub, Langfuse, voice input, social tools and Windows are optional.
+Use a terminal in [Omarchy](https://omarchy.org/). Steps 1–3 verify a local installation without signing in or installing a VM. Step 4 starts AI chat with your own Codex access. You can add GitHub, Langfuse, voice input, social tools, Android, mobile web or Windows later.
 
 ### 1. Install the tools
 
@@ -38,6 +38,8 @@ cd Richy-Omarchy
 Run the following commands from inside the checkout. Review the source before accepting a Codex trust prompt.
 
 ### 3. Run the local checks
+
+The first command saves a local-only configuration for a fresh clone. If you've already configured this checkout, start with `./richy setup --check` to preserve your tracker and tracing choices.
 
 ```bash
 ./richy setup --non-interactive --tracker none --langfuse off
@@ -198,13 +200,27 @@ The [phone setup and testing guide](_tools/phone/CONTEXT.md) covers packages, KV
 
 ## Test by use
 
-Run a real case on the intended device. Use `./richy test-use run android` for Android Settings, `./richy test-use run web` for a mobile touch flow, or `./richy test-use run windows` for a dedicated Explorer and Notepad case.
+These live checks are optional. Choose the target you set up.
+
+| Target | Before running | Command |
+| --- | --- | --- |
+| Mobile web | Complete [web setup](_tools/phone/CONTEXT.md#mobile-web). This uses Chromium on the host and works without an Android emulator. | `./richy test-use run web` taps **Save trail** and verifies **Trail saved**. |
+| Android | Complete [Android setup](_tools/phone/CONTEXT.md#android-16) and start with the emulator stopped. | `./richy test-use run android` starts the test phone, checks Settings and shuts down the phone it started. |
+| Windows | Complete [guest setup](_tools/windows/CONTEXT.md#guest-setup) and sign in to Windows. | `./richy test-use run windows` prepares an Explorer and Notepad case for the guest. |
+
+Once all three are ready, you can run them together.
 
 ```bash
 ./richy test-use run all --task release-check
 ```
 
-For a Windows case, open the printed guest entry once inside your signed-in Windows VM. Then run `./richy test-use collect RUN_ID --wait 60` on the host with the returned run ID. The [test-by-use guide](tests/by_use/README.md) covers custom app checks, device ownership, power controls and per-target results. An offline regression run uses fixtures and leaves the VMs alone.
+For `windows` or `all`, **pending** (exit 3) means the guest still needs to finish. Open the printed `results.windows.mapped_entry` or `guest_entry` once in the signed-in guest. Keep the VM awake. On Omarchy, replace `RUN_ID` below with the top-level `run_id` from the first command.
+
+```bash
+./richy test-use collect RUN_ID --wait 60
+```
+
+If the result is still pending, repeat only the collection command. Check each target for failures or blockers. The [test-by-use guide](tests/by_use/README.md) covers custom app checks, power controls and per-target results. To include live phone checks and a completed Windows case in a [regression run](tests/evals/regression.md), use `./richy regress --phone --windows-case CASE_ID` with `results.windows.case_id`. This reruns both phone checks and uses the saved guest result. It sends scores if you enabled Langfuse.
 
 ## Use the AI workflow
 
