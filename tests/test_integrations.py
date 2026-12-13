@@ -1,4 +1,6 @@
 """Exercise native CLI boundaries with isolated homes and no account access."""
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import shutil
@@ -18,6 +20,7 @@ import setup as app
 
 class Integrations(unittest.TestCase):
     def setUp(self):
+        self.enterContext(redirect_stdout(StringIO()))
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
