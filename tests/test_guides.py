@@ -21,6 +21,21 @@ class GuideChecks(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.fixture = Path(tmp.name)
 
+    def test_web_designer(self):
+        command = next(shlex.split(line) for line in self.guide.splitlines() if line.startswith("node "))
+        self.assertEqual((ROOT / command[1]).resolve(strict=True), self.skill / "scripts/check-flow.mjs")
+        self.assertEqual(command[2:], ["demo", "Save trail", "Trail saved"])
+        demo = (self.skill / "scripts/demo.html").read_text()
+        for text in command[-2:]:
+            self.assertIn(text, demo)
+        # Reject invalid targets before importing Playwright or opening a browser.
+        for url in ("https://example.org", "file:///demo.html", "http://user@localhost"):
+            with self.subTest(url=url):
+                result = subprocess.run([*command[:2], url, *command[-2:]], cwd=ROOT,
+                                        capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Use a local development server", result.stderr)
+
     def test_show_me(self):
         commands = [shlex.split(line) for line in re.findall(r"`(\./richy show (?:chart|flow|web) [^`]+)`", self.guide)]
         self.assertTrue({"chart", "flow", "web"}.issubset({c[2] for c in commands}))

@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI & Web Designer"
+  short_description: "Design and test clear, responsive web interfaces"
+  default_prompt: "Use $web-designer to simplify the main flow and verify the result on mobile and desktop."

@@ -123,7 +123,8 @@ def digest(files):
 def revision(name, code):
     if name.startswith("skill/"):
         directory = ROOT / ".agents/skills" / name.split("/")[1]
-        return digest(p for p in directory.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+        return digest(p for p in directory.rglob("*")
+                      if p.is_file() and "__pycache__" not in p.parts and "node_modules" not in p.parts)
     return code
 
 

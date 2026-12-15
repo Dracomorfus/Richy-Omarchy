@@ -2,14 +2,14 @@
 
 **An Omarchy workspace for Codex, Claude Code and OpenCode.** Ask Richy to find a file, display a chart, coordinate a code change or test an app on Windows, Android or mobile Chromium.
 
-**[Explore features and shortcuts](FEATURES.md)** · [See all seven skills](FEATURES.md#the-seven-skills) · [Review deployment priorities](FEATURES.md#deployment-priorities)
+**[Explore features and shortcuts](FEATURES.md)** · [Explore project skills](FEATURES.md#project-skills) · [Review deployment priorities](FEATURES.md#deployment-priorities)
 
 ## What’s included
 
 | Available after local setup | Optional integrations |
 | --- | --- |
 | Per-chat checkpoints, sourced task memory and local regression checks | ChatGPT through Codex, Claude Code, OpenCode or Grok through xAI, login on workspace 1, a shared drop-down, configurable shortcuts and local F8 dictation |
-| Seven project skills for desktop tasks, navigation, testing and development | Native file previews, interactive reports, background browsing and public social searches |
+| Eight project skills for desktop tasks, web design, navigation, testing and development | Native file previews, interactive reports, background browsing and public social searches |
 | Test results, run comparisons and recurring failure reports | Git worktrees for shared workers, GitHub Issues and Projects, Linear and Langfuse |
 | Hardware sizing for virtual machines | Guided provisioning, encrypted backups and on-demand Google Drive or private GitHub sync |
 | A single test workflow with separate results for each target | Android 16, mobile Chromium and an interactive Windows VM tester |
@@ -71,7 +71,7 @@ The first command saves a local-only configuration for a fresh clone. If you've 
 | Check | What success looks like |
 | --- | --- |
 | Configuration | `"configured": true` and `"problems": []`. The separate `desktop_missing` list matters for the optional desktop installer. |
-| Skills | Seven names, including `richy-navigation`, `richy-phone` and `show-me`. |
+| Skills | Eight names, including `richy-navigation`, `richy-phone`, `show-me` and `web-designer`. |
 | Local tests | The command exits successfully with `"failures": {}` and `"mode": "offline"`. The `report` field gives the local JSON path. |
 
 Offline checks use fixtures. They don't publish traces or issues, open browser windows or operate a Windows guest. See [Troubleshooting](#troubleshooting) if any check fails.
@@ -335,6 +335,7 @@ The [workspace map](CONTEXT.md) routes each task. [AGENTS.md](AGENTS.md) explain
 
 | Try asking Richy | What happens |
 | --- | --- |
+| “Simplify the save flow and check it with touch and a keyboard.” | [UI & Web Designer](.agents/skills/web-designer/SKILL.md) checks the current flow, makes a focused change and verifies the result. |
 | “Show me where README.md is in this project.” | [Show Me](.agents/skills/show-me/SKILL.md) selects the file in Files. |
 | “Show me the last regression run.” | Richy opens the interactive report in a separate browser profile on hidden workspace 3. Press **Super+3** to see it. |
 | “Check worker capacity before splitting this task.” | Richy reads active claims from Git and groups them by worker. |

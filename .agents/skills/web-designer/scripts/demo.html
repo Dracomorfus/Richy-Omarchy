@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Adapted from Richy-Omarchy _tools/phone/demo.html. See demo.LICENSE. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fieldnotes · Web Designer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6ef;color:#1d332a;font:15px system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:23px 21px 36px}header,.row,nav,.data,button{display:flex;align-items:center;justify-content:space-between}
+header{font-size:22px;letter-spacing:-1px;font-weight:780;margin:2px 0 27px}header span{display:flex;align-items:center;gap:9px}
+small{font-size:10px;font-weight:750;letter-spacing:1.5px;color:#66716a}header small{background:#e4eade;padding:7px 11px;border-radius:100px}
+h1{margin:6px 0;font-size:clamp(29px,8vw,40px);letter-spacing:-1.35px;line-height:1.05}
+p{font-size:14px;line-height:1.5;margin:10px 0 18px;color:#65706a}
+.map{width:100%;border-radius:21px;background:#dfe6cd;display:block}
+figure{margin:0 0 23px;position:relative}figcaption{position:absolute;bottom:16px;left:16px;background:#fffdf4;padding:8px 14px;border-radius:17px;font-size:12px;font-weight:700}
+.data{border-top:1px solid #d8ddcf;border-bottom:1px solid #d8ddcf;padding:17px 0;margin:19px 0}
+.data div{display:grid;gap:4px}strong{font-size:18px;letter-spacing:-.4px}
+button{justify-content:center;gap:12px;border:none;border-radius:14px;padding:17px 12px;width:100%;background:#214a39;color:white;font:650 16px system-ui;cursor:pointer}
+button:focus-visible{outline:3px solid #173f87;outline-offset:4px}
+button[aria-pressed=true]{background:#d5e9cc;color:#214a39}footer{font-size:12px;text-align:center;color:#65706a;margin-top:16px}
+@media(min-width:650px){section{display:grid;grid-template-columns:1fr 1fr;gap:28px}main{padding:20px 31px}header{margin-bottom:14px}.map{height:100%;object-fit:cover}h1{font-size:33px}.data{margin:10px 0;padding:10px 0}footer{margin:8px 0}figure{margin:0}}
+</style></head>
+<body><main><header><span><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" fill="#204c3b" rx="10"/><path d="M5 23 15 6l4 7 3-3 6 13Z" fill="#e6efb8"/><path d="m10 23 7-8 5 8" fill="#ea8957"/></svg>Fieldnotes</span><small>DEMO</small></header>
+<section><figure>
+<svg class="map" viewBox="0 0 350 287" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustrated walking route around a blue lake">
+<rect width="350" height="287" fill="#dce7c9"/>
+<path fill="#c4d8b4" d="M0 3Q100 74 116 0h136l-35 75L74 126 0 99ZM0 186q52-48 100-21l76 122H0ZM350 60q-52 71-73 159l73 13Z"/>
+<path fill="#9fc5aa" d="M0 55q80 50 154-55H0ZM0 237l70-39 18 98H0ZM350 207l-57-53-34 66 91 38Z"/>
+<g fill="none" stroke="#f8f4da" stroke-width="5"><path d="M44-5Q70 113 350 152M-5 132Q160 171 316 0M119 287Q84 214 350 91M265 287Q189 197 311-4"/></g>
+<path fill="#80b7c6" d="M210 -10Q149 48 183 91C213 135 48 134 115 209Q164 241 205 204T267 147Q294 109 236 76T237-10Z"/>
+<path id="trail" d="M249 225q-46 14-93 12L83 208 64 155l34-42 46-17 5-49 43-19 63 31 42 64-14 47z" fill="none" stroke="#fffaf2" stroke-width="10" stroke-linejoin="round"/>
+<path d="M249 225q-46 14-93 12L83 208 64 155l34-42 46-17 5-49 43-19 63 31 42 64-14 47z" stroke="#e9623f" stroke-width="5" fill="none" stroke-linejoin="round"/>
+<g fill="#264e39"><defs><path id="tree" d="M0 15 8 0l8 15h-6v5H6v-5Z"/></defs><use href="#tree" x="32" y="62"/><use href="#tree" x="53" y="58"/><use href="#tree" x="44" y="75"/><use href="#tree" x="295" y="205"/><use href="#tree" x="311" y="218"/><use href="#tree" x="295" y="25"/></g>
+<circle cx="249" cy="225" r="12" fill="#214a39" stroke="white" stroke-width="4"/><circle cx="249" cy="225" r="3" fill="white"/>
+<text x="188" y="174" font-family="serif" font-style="italic" fill="#254c64" font-size="16" text-anchor="middle">Fern Lake</text>
+</svg><figcaption>● &nbsp; Loop trail</figcaption></figure>
+<article><small>TRAIL 01 &nbsp; / &nbsp; LAKESIDE</small><h1>Fern Lake Loop</h1><p>A quiet path through the pines, with a lakeside stop halfway around.</p>
+<div class="data"><div><small>DISTANCE</small><strong>4.8 km</strong></div><div><small>TIME</small><strong>1 h 15 m</strong></div><div><small>CLIMB</small><strong>84 m</strong></div></div>
+<button aria-pressed="false" onclick="const on=this.getAttribute('aria-pressed')==='true';this.setAttribute('aria-pressed',!on);this.firstElementChild.textContent=on?'＋':'✓';this.lastElementChild.textContent=on?'Save trail':'Trail saved'"><span aria-hidden="true">＋</span> &nbsp; <span>Save trail</span></button><footer>Local sample · Try tapping Save or rotating</footer></article></section>
+</main></body></html>

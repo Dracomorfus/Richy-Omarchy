@@ -10,6 +10,7 @@ For Omarchy use the [project skill](../.agents/skills/omarchy/SKILL.md), native 
 
 | When | Use |
 | --- | --- |
+| Design, simplify or review a website or product interface | [UI & Web Designer](../.agents/skills/web-designer/SKILL.md) |
 | Deploy Richy or change the tracker, tracing or desktop installation | [Guided setup and connection checks](../README.md#deploy-on-another-machine) |
 | Rank recurring test failures, file confirmed regressions or measure issue recovery | [Issue evidence and filing](../tests/evals/regression.md#track-regressions-by-issue) |
 | A reported failure has an uncertain cause | [Diagnosing bugs](../.agents/skills/diagnosing-bugs/SKILL.md) |

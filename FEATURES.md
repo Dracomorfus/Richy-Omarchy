@@ -1,8 +1,8 @@
 # Richy features, shortcuts and deployment priorities
 
-[First-time setup](README.md#first-time-setup) · [Shortcuts](#keyboard-shortcuts) · [Skills](#the-seven-skills) · [Live tests](#test-on-a-real-interface) · [Deployment priorities](#deployment-priorities)
+[First-time setup](README.md#first-time-setup) · [Shortcuts](#keyboard-shortcuts) · [Skills](#project-skills) · [Live tests](#test-on-a-real-interface) · [Deployment priorities](#deployment-priorities)
 
-Start with the public clone on Omarchy. You can check the installation, list the seven skills and replay tests locally before signing in. Choose Codex, Claude Code or OpenCode for chat. Grok uses an xAI connection through OpenCode. Add the desktop launcher, services and virtual devices as you need them.
+Start with the public clone on Omarchy. You can check the installation, list the eight skills and replay tests locally before signing in. Choose Codex, Claude Code or OpenCode for chat. Grok uses an xAI connection through OpenCode. Add the desktop launcher, services and virtual devices as you need them.
 
 ## What you can do today
 
@@ -39,13 +39,14 @@ Start with the public clone on Omarchy. You can check the installation, list the
 
 **Windows guest only.** [Richy Navigation](.agents/skills/richy-navigation/SKILL.md) uses **Win+E** to open Explorer, **Alt+D** to select its address bar and **Enter** to open a path. **Ctrl+Alt+R** for resume, **Ctrl+Alt+M** for memory and **Ctrl+Alt+J** for the latest handoff require separate guest bindings. The installer leaves them unassigned.
 
-## The seven skills
+## Project skills
 
 | Skill | Example request |
 | --- | --- |
 | [Omarchy](.agents/skills/omarchy/SKILL.md) | “Check whether this launcher is valid and opens the right app.” |
 | [Richy Navigation](.agents/skills/richy-navigation/SKILL.md) | “Open the test document in Windows and verify what the editor displays.” |
 | [Richy Phone](.agents/skills/richy-phone/SKILL.md) | “Tap Save trail in the compact mobile demo and verify the confirmation.” |
+| [UI & Web Designer](.agents/skills/web-designer/SKILL.md) | “Simplify the save flow and check it with touch and a keyboard.” |
 | [Show Me](.agents/skills/show-me/SKILL.md) | “Show me the last regression report by tool.” |
 | [Blast Radius](.agents/skills/blast-radius/SKILL.md) | “Which other commands could this launcher change affect?” |
 | [Diagnosing Bugs](.agents/skills/diagnosing-bugs/SKILL.md) | “Reproduce the failed test, isolate the cause and retest the fix.” |
@@ -69,7 +70,7 @@ For all three, use `./richy test-use run all`. A pending Windows case returns ex
 
 | Check after installation | Expected result |
 | --- | --- |
-| Run `richy skills` from another directory. | The global command lists the same seven skills. |
+| Run `richy skills` from another directory. | The global command lists the same eight skills. |
 | Sign in with login startup enabled. | One full-width terminal appears on workspace 1. |
 | Toggle the panel twice. | The same tmux chat stays attached across the drop-down and regular terminal. |
 | Move the drop-down from Super + backtick to a free shortcut. | The original Quake toggle works again. |
