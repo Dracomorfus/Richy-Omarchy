@@ -3,6 +3,7 @@
 /memory/entries/
 /memory/state/
 /.richy-runtime/
+/MCPFS/
 /_tools/marketplace/node_modules/
 
 # Local credentials and agent configuration

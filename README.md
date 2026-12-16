@@ -1,5 +1,7 @@
 # Richy for Omarchy
 
+[Continue work on another computer](PEER-SYNC.md) with optional Tailscale and Syncthing pairing for Codex.
+
 **An Omarchy workspace for Codex, Claude Code and OpenCode.** Ask Richy to find a file, display a chart, coordinate a code change or test an app on Windows, Android or mobile Chromium.
 
 **[Explore features and shortcuts](FEATURES.md)** · [Explore project skills](FEATURES.md#project-skills) · [Review deployment priorities](FEATURES.md#deployment-priorities)

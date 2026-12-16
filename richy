@@ -9,6 +9,11 @@ from tempfile import NamedTemporaryFile
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 root = Path(__file__).resolve().parent
+if sys.argv[1:2] == ["peer"]:
+    sys.path.insert(0,str(root / "_tools"))
+    from peer.cli import entry
+    del sys.argv[1]
+    sys.exit(entry())
 entrypoints = {"update": root / "_tools/updater.py",
                "vm": root / "_tools/vm.py", "backup": root / "_tools/backup.py",
                "phone": root / "_tools/phone/main.py",
@@ -46,6 +51,7 @@ commands.add_parser("status")
 resume_command = commands.add_parser("resume", help="recover the current chat checkpoint and live facts")
 resume_command.add_argument("--hook", action="store_true", help=argparse.SUPPRESS)
 commands.add_parser("skills")
+commands.add_parser("peer", help="set up, inspect or resume cross-device work")
 attention = commands.add_parser("attention", help="bring Richy forward for a question or completed work")
 attention.add_argument("reason", choices=("question", "done"))
 commands.add_parser("terminal-width", help="measure the startup terminal on workspace 1")
@@ -54,6 +60,8 @@ launcher.add_argument("path", type=Path, help="path to the .desktop file")
 for name, fields in [("checkpoint", ["goal", "done", "next", "evidence"]), ("note", ["fact", "evidence"])]:
     command = commands.add_parser(name)
     if name == "checkpoint":
+        command.add_argument("--file", action="append", default=[])
+        command.add_argument("--repo", type=Path)
         command.add_argument("--task", help="link the handoff to a task's current facts")
         command.add_argument("--field", action="append", default=[], help="name a field the next agent will need (repeatable)")
     for field in fields:
@@ -90,6 +98,11 @@ elif args.action == "status":
 elif args.action == "skills":
     for skill in sorted((root / ".agents/skills").glob("*/SKILL.md")):
         print(skill.parent.name)
+    if (root / "_tools/peer/cli.py").is_file():
+        sys.path.insert(0,str(root / "_tools"))
+        from peer.cli import active_skills
+        for name in sorted(active_skills()):
+            print(name)
 elif args.action == "attention":
     folder = root / ".richy-runtime"
     folder.mkdir(mode=0o700, exist_ok=True)
@@ -142,4 +155,12 @@ else:
         remember_checkpoint(root, chat_id, path,
                             task if args.task else None, fields if args.task else [],
                             {"goal": args.goal, "done": args.done, "next": args.next, "evidence": args.evidence})
+    if args.action=="checkpoint" and (root / "_tools/peer/cli.py").is_file():
+        sys.path.insert(0,str(root / "_tools"))
+        from peer.cli import checkpoint
+        if not args.task and chat_id:
+            from _tools.task_state import resume
+            args.task = resume(root,chat_id).get("task")
+        checkpoint(args.task.lower() if args.task else None, {k:getattr(args,k) for k in ("goal","done","next","evidence")},
+                   args.file, args.repo)
     print(path)

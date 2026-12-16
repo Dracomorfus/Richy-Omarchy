@@ -162,6 +162,9 @@ def main(argv=None):
     if args.action in {"set", "forget", "capture"}:
         value = capture(args.field) if args.action == "capture" else getattr(args, "value", None)
         write(path, args.key, value, args.source)
+        if not args.local and (root/"_tools/peer/cli.py").is_file():
+            from peer.cli import corrected
+            corrected(args.task)
         return 0
     records = read(path)
     current = {k: v for k, v in records.items() if v["value"] is not None}

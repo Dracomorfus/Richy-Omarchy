@@ -56,6 +56,15 @@ def launch():
     env = environment(args[0])
     if args[0] == "claude":
         args[1:1] = ["--session-id", env["RICHY_CHAT_ID"]]
+    if args[0] == "codex" and sys.stdin.isatty():
+        from peer.cli import prepare_launch, instruction, flush
+        selected = prepare_launch()
+        if selected:
+            args[-1] = instruction(selected)
+        try:
+            raise SystemExit(subprocess.call(args, env=env))
+        finally:
+            flush()
     os.execvpe(args[0], args, env)
 
 
