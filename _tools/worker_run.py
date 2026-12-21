@@ -130,8 +130,11 @@ def _interrupt_on_termination():
 def _execute(tree, prompt):
     lock_fd = os.environ.get("RICHY_WORKER_LOCK_FD")
     args = harness.command(connections.read(tree), worker=True)
+    import guard
+    child_env = harness.environment(args[0])
+    guard.attach(args, child_env, connections.review_settings(tree), tree, worker=True)
     with _interrupt_on_termination():
-        proc = subprocess.Popen(args, cwd=tree, env=harness.environment(args[0]), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+        proc = subprocess.Popen(args, cwd=tree, env=child_env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True,
                                 pass_fds=(int(lock_fd),) if lock_fd else ())
         try:

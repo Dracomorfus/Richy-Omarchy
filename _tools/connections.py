@@ -103,7 +103,7 @@ def read(repo):
         return DEFAULTS.copy()
 
 
-REVIEW_KEYS = ("codex_auto_review", "claude_auto_review", "opencode_ask")
+REVIEW_KEYS = ("guarded_tools", "opencode_review", "codex_auto_review", "claude_auto_review", "opencode_ask")
 
 
 def review_settings(repo):

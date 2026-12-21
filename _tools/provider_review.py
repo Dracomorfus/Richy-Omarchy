@@ -78,7 +78,9 @@ def report(machine, settings, probe=False):
         "codex_requested": "auto_review" if machine.get("codex_auto_review") is True else "client reviewer",
         "codex_sandbox": "workspace-write",
         "claude_requested": claude,
-        "claude_worker": "file tools only",
+        "guarded_tools": machine.get("guarded_tools") is True,
+        "opencode_review_requested": machine.get("opencode_review") is True,
+        "claude_worker": "file tools and sandbox_run" if machine.get("guarded_tools") is True else "file tools only",
         "opencode_and_grok": "richy-ask" if machine.get("opencode_ask") is True else "client rules",
     }
     try:

@@ -72,7 +72,7 @@ class Surfaces(unittest.TestCase):
         # Run the actual launcher with a synthetic Codex, no new chat.
         tools = self.home / "_tools"
         tools.mkdir()
-        for name in ("agent", "harness.py", "connections.py"):
+        for name in ("agent", "harness.py", "connections.py", "guard.py"):
             shutil.copy2(ROOT / "_tools" / name, tools)
         subprocess.run(["git", "init", "-q"], cwd=self.home, check=True)
         binary = self.home / "codex"

@@ -61,10 +61,13 @@ def environment(binary):
 
 def launch():
     root = Path(__file__).resolve().parents[1]
-    args = command(connections.read(root), machine=connections.review_settings(root))
+    machine = connections.review_settings(root)
+    args = command(connections.read(root), machine=machine)
     env = environment(args[0])
     if args[0] == "claude":
         args[1:1] = ["--session-id", env["RICHY_CHAT_ID"]]
+    import guard
+    guard.attach(args, env, machine, root)
     os.execvpe(args[0], args, env)
 
 

@@ -78,6 +78,26 @@ Claude loads this checkout’s `.agents` as a local skills plugin. Review [.clau
 
 Review choices live in `richy-review.json` in the local Git common directory. Linked worktrees share these choices. Backups do not transfer them.
 
+## Portable provider tools
+
+Install [Bubblewrap](https://github.com/containers/bubblewrap) and Python 3. User namespaces must be available. The sandbox has a private network and separate writable storage. Other supported invocations begin with `python3 -m pytest`, `python3 -m compileall`, `node --test` or `sh -n` and require those tools in the system runtime. Choose the switches separately for future launches. Use the matching `--no-` switch to undo a choice. Review the checkout and client plugins before trusting them.
+
+```bash
+./richy bridge check
+./richy setup --non-interactive --guarded-tools
+./richy setup --non-interactive --opencode-review
+./richy setup --permissions
+```
+
+**Guarded tools.** Codex keeps its native reviewer and sandbox. Claude starts with file tools and the Richy stdio server. OpenCode and Grok use Build with host shell, subagent and external-directory denials. The launcher inspects the loaded shell and directory rules before starting. If you also select ask-first, edits still prompt. Only the test subprocess is isolated. Provider processes, native editor access, other client plugins and MCP connections retain their own permissions. Guarded mode limits desktop and terminal operations. Use a separate trusted session for tasks requiring those operations.
+
+**Offline tests.** `./richy bridge run python3 -m unittest discover -s tests` runs on an ephemeral source copy. The `sandbox_run` MCP tool accepts an argument array and returns the exit status and up to 32 KiB of output. Workers receive only this Richy tool. Check the number of tests. The snapshot skips hidden paths, links, project memory, common secret files and large files. Only include projects safe to share with your model. Review test output for sensitive content. Only standard runtime dependencies are available. No command falls back to running project code directly on the host.
+
+**OpenCode review and recovery.** The [server plugin](https://opencode.ai/docs/build/plugins/server) adds `richy_checkpoint` and reads the matching checkpoint on context generation and compaction. Use a new launcher per project. No other chat is searched. The optional reviewer sends eligible existing-file paths and replacement text up to 3,200 characters to the current session model in a separate tool-free request. This can use credit. A native deny stays denied and an explicit ask still prompts. An uncertain result, unrecognized high-impact operation or unavailable reviewer requests confirmation. Noninteractive clients can reject such prompts. Raw shell commands never receive a model-issued grant. Review applies to interactive OpenCode and Grok, independently of the deterministic test command checks. The launcher checks for plugin registration when review is selected.
+
+**Shared apps.** The same server is available to compatible clients with `./richy bridge serve`. Scope GitHub reads with `RICHY_GITHUB_REPO=owner/repo` in the launching environment and an authenticated GitHub CLI. To read Linear issues configure `RICHY_LINEAR_TEAM` and supply a separate `LINEAR_API_KEY` through a trusted local secret manager. Never put a key in the repository, prompt or MCP arguments. These two tools return issue summaries only. They use the selected account and can send results to the model. No sign-in or Codex app permissions transfer. Check which tools are advertised with `./richy bridge status`. This inventory does not verify sign-in or isolation.
+
+
 ## Connect services
 
 | Name | How to finish |

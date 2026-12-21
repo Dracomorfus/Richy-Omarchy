@@ -235,6 +235,10 @@ def main():
     parser.add_argument("--dev", action="store_true", help="only check/install development dependencies")
     parser.add_argument("--codex-auto-review", action=argparse.BooleanOptionalAction,
                         help="Request automatic Codex review in new interactive chats only.")
+    parser.add_argument("--guarded-tools", action=argparse.BooleanOptionalAction,
+                   help="Attach the offline test bridge and restrict native shell access for alternate clients.")
+    parser.add_argument("--opencode-review", action=argparse.BooleanOptionalAction,
+                   help="Review eligible OpenCode edits with the session model. May use model credit.")
     parser.add_argument("--opencode-ask", action=argparse.BooleanOptionalAction,
                    help="Use the ask-first agent for new OpenCode and Grok chats.")
     parser.add_argument("--claude-auto-review", action=argparse.BooleanOptionalAction,

@@ -27,7 +27,7 @@ class WorkersCLI(unittest.TestCase):
         shutil.copy2(ROOT / "richy", self.repo)
         tools = self.repo / "_tools"
         tools.mkdir()
-        for name in ("workers.py", "worker_claims.py", "worker_run.py", "task_state.py", "connections.py", "harness.py"):
+        for name in ("workers.py", "worker_claims.py", "worker_run.py", "task_state.py", "connections.py", "harness.py", "guard.py"):
             shutil.copy2(ROOT / "_tools" / name, tools)
         self.settings = self.repo / ".git/richy-settings.json"
         self.settings.write_text(json.dumps({"tracker": "linear", "langfuse": False}))

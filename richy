@@ -9,7 +9,8 @@ from tempfile import NamedTemporaryFile
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 root = Path(__file__).resolve().parent
-entrypoints = {"update": root / "_tools/updater.py",
+entrypoints = {"bridge": root / "_tools/bridge.py",
+               "update": root / "_tools/updater.py",
                "vm": root / "_tools/vm.py", "backup": root / "_tools/backup.py",
                "phone": root / "_tools/phone/main.py",
                "workers": root / "_tools/workers.py", "state": root / "_tools/task_state.py",
@@ -26,6 +27,7 @@ if sys.argv[1:2] and sys.argv[1] in entrypoints:
     os.execv(sys.executable, [sys.executable, str(entrypoints[sys.argv[1]]), *sys.argv[2:]])
 parser = argparse.ArgumentParser(description=__doc__)
 commands = parser.add_subparsers(dest="action", required=True)
+commands.add_parser("bridge", help="isolated tests and scoped stdio integrations")
 commands.add_parser("update", help="preview, test, install or roll back a Richy update")
 commands.add_parser("vm", help="plan resources or provision Windows and Android")
 commands.add_parser("backup", help="set up, save, restore or sync encrypted Richy preferences")
