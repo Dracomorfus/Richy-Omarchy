@@ -29,7 +29,7 @@ RUNS = ROOT / ".richy-runtime/regression"
 DESKTOP = {"agent", "terminal", "dictate"}
 HELPERS = {"updater", "vm", "backup", "attention", "dictate", "launcher_check", "task_state", "terminal_width",
            "workers", "worker_claims", "worker_linear", "worker_run", "worker_github",
-           "integrations", "development", "harness", "setup", "connections", "install_desktop", "desktop_options", "voice_setup", "improve", "project_board"}
+           "integrations", "development", "harness", "provider_review", "setup", "connections", "install_desktop", "desktop_options", "voice_setup", "improve", "project_board"}
 MODULES = {"test_update": "update", "test_vm": "vm", "test_backup": "backup",
            "test_use_workflow": "test-use", "test_phone": "phone", "test_windows": "windows", "test_by_use": "test-use", "test_terminal_width": "terminal-width",
            "test_launcher_check": "check-launcher", "test_task_state": "state",
@@ -346,7 +346,8 @@ def main():
     gaps = coverage(inventory(), groups)
     if gaps:
         parser.error(f"Missing or stale coverage for {', '.join(gaps)}")
-    code = digest([ROOT / "richy", *(ROOT / "_tools").glob("*.py"), *(ROOT / "_tools/marketplace").glob("*.*"),
+    code = digest([ROOT / ".claude/settings.json", ROOT / ".opencode/agents/richy-ask.md",
+                   ROOT / "CLAUDE.md", ROOT / "richy", *(ROOT / "_tools").glob("*.py"), *(ROOT / "_tools/marketplace").glob("*.*"),
                    *(ROOT / "_tools/show").glob("*.*"),
                    *(p for p in (ROOT / "_tools/phone").glob("*") if p.is_file()),
                    ROOT / "tests/windows_signin_replay.py",

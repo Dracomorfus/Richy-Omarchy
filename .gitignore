@@ -17,3 +17,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+
+# Claude session overrides stay local.
+/.claude/settings.local.json
+/.claude/worktrees/

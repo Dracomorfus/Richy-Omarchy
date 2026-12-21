@@ -85,7 +85,7 @@ Offline checks use fixtures. They don't publish traces or issues, open browser w
 ./_tools/terminal
 ```
 
-Complete sign-in with your own account. Enter device codes only on the provider's sign-in page. When you choose Codex, the launcher runs it in a workspace-write sandbox with on-request approvals and uses your [saved model choice](#choose-a-model) and configured reviewer. A new chat should list the skills, report readiness and wait for a task.
+Complete sign-in with your own account. Enter device codes only on the provider's sign-in page. When you choose Codex, the launcher runs it in a workspace-write sandbox with on-request approvals and uses your [saved model choice](#choose-a-model) and [local review choices](INTEGRATIONS.md#interactive-permissions-and-recovery). A new chat should list the skills, report readiness and wait for a task.
 
 Try this first.
 

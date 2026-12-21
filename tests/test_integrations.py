@@ -77,6 +77,56 @@ class Integrations(unittest.TestCase):
             self.assertIn("./richy resume", args[-1])
         self.assertEqual(json.loads(self.settings.read_text())["slots"], 3)
 
+    def test_reviewer_choices_are_local_and_reversible(self):
+        self.shim("codex", 'printf "%s\\n" "$@"')
+        self.shim("claude", 'printf "%s\\n" "$@"')
+        self.cli("./richy", "setup", "--non-interactive", "--codex-auto-review", "--claude-auto-review")
+        self.assertIn("--approve-for-me", self.cli("./_tools/agent").splitlines())
+        self.assertNotIn("auto_review", self.settings.read_text())
+        self.cli("./richy", "integrations", "use", "claude")
+        args = self.cli("./_tools/agent").splitlines()
+        self.assertEqual(args[args.index("--permission-mode")+1], "auto")
+        self.assertIn("--plugin-dir", args)
+        self.cli("./richy", "setup", "--check", "--no-claude-auto-review", code=2)
+        self.cli("./richy", "setup", "--non-interactive", "--no-claude-auto-review", "--no-codex-auto-review")
+        self.assertIn("default", self.cli("./_tools/agent").splitlines())
+        self.cli("./richy", "integrations", "use", "codex")
+        self.assertNotIn("--approve-for-me", self.cli("./_tools/agent").splitlines())
+        (self.root / ".git/richy-review.json").write_text('{"claude_auto_review":"false"}')
+        self.cli("./_tools/agent", code=1)
+
+    def test_ask_first_requires_verified_rules_and_preserves_denials(self):
+        import provider_review as review
+        import harness
+        ask = [{"action": a, "resource": "*", "effect": "ask"}
+               for a in ("shell", "edit", "external_directory")]
+        agents = [{"id": "build", "permissions": []}, {"id": "richy-ask", "permissions": ask}]
+        with patch.object(review, "agent_list", return_value=agents), patch.object(harness, "require_opencode"), \
+                patch.object(harness.shutil, "which", return_value="opencode"):
+            for name in ("opencode", "grok"):
+                args = harness.command({"provider": name}, machine={"opencode_ask": True})
+                self.assertIn("richy-ask", args)
+                self.assertNotIn("--auto", args)
+            agents[0]["permissions"].append({"action": "shell", "resource": "private", "effect": "deny"})
+            self.assertRaises(ValueError, review.check_ask)
+            agents.pop()
+            self.assertRaises(ValueError, review.check_ask)
+
+    def test_permission_report_distinguishes_rules_and_missing_evidence(self):
+        import provider_review as review
+        data = [{"id": "build", "permissions": [
+            {"action": "*", "resource": "*", "effect": "allow"},
+            {"action": "shell", "resource": "private command", "effect": "ask"},
+            {"action": "edit", "resource": "*", "effect": "deny"}]}]
+        rules = review.rules(data)["build"]
+        self.assertEqual(rules["edit"], ["deny *"])
+        self.assertEqual(rules["shell"], ["allow *", "ask pattern"])
+        self.assertEqual(rules["external_directory"], ["allow *"])
+        self.assertNotIn("private command", str(rules))
+        self.assertRaises(ValueError, review.rules, [{}])
+        self.assertEqual(review.mode([]), "unknown")
+        self.assertEqual(review.mode(['{"type":"system","subtype":"init","permissionMode":"default"}']), "default")
+
     def test_invalid_model_or_old_client_fails_closed(self):
         self.shim("opencode", 'echo 1.19.6')
         self.cli("./richy", "integrations", "use", "opencode", "example/model")

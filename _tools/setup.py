@@ -233,7 +233,24 @@ def main():
     desktop_options.arguments(parser)
     parser.add_argument("--provider", choices=connections.PROVIDERS, help="client for new chats and workers")
     parser.add_argument("--dev", action="store_true", help="only check/install development dependencies")
+    parser.add_argument("--codex-auto-review", action=argparse.BooleanOptionalAction,
+                        help="Request automatic Codex review in new interactive chats only.")
+    parser.add_argument("--opencode-ask", action=argparse.BooleanOptionalAction,
+                   help="Use the ask-first agent for new OpenCode and Grok chats.")
+    parser.add_argument("--claude-auto-review", action=argparse.BooleanOptionalAction,
+                   help="Request Claude Auto in new interactive chats only.")
+    parser.add_argument("--permissions", action="store_true", help="Show review choices and OpenCode rules.")
+    parser.add_argument("--probe-claude-mode", action="store_true",
+                   help="With --permissions, send one tool-free Claude test prompt. May use credit.")
     args = parser.parse_args()
+    if args.probe_claude_mode and not args.permissions:
+        parser.error("--probe-claude-mode requires --permissions.")
+    if args.permissions:
+        if any(v != parser.get_default(k) for k, v in vars(args).items()
+               if k not in ("permissions", "probe_claude_mode")):
+            parser.error("Run --permissions separately from setup changes.")
+        import provider_review
+        raise SystemExit(provider_review.report(connections.review_settings(ROOT), connections.read(ROOT), args.probe_claude_mode))
     app = sys.modules[__name__]
     if args.dev:
         if any(value != parser.get_default(key) for key, value in vars(args).items()
@@ -257,8 +274,9 @@ def main():
     if args.print_model:
         print(settings.get("model", ""))
         return 0
+    choices = {k: v for k, v in vars(args).items() if k in connections.REVIEW_KEYS and v is not None}
     if args.check or args.verify or args.desktop_plan:
-        if (args.provider or args.model or args.auto_updates or args.tracker or args.langfuse or args.social or args.auto_file
+        if (choices or args.provider or args.model or args.auto_updates or args.tracker or args.langfuse or args.social or args.auto_file
                 or (not args.desktop_plan and desktop_options.requested(args))
                 or args.project is not None or args.slots is not None):
             parser.error("Use a separate setup command to make changes.")
@@ -357,6 +375,8 @@ def main():
     if custom or guided:
         desktop_options.configure(ROOT, args, yes if guided else None)
     connections.save(ROOT, data)
+    if choices:
+        connections.save_review(ROOT, choices)
     if args.social or (interactive and not development.locked(ROOT, "marketplace")
                        and yes("Install API Anything and MCP dependencies with npm?")):
         subprocess.run(["npm", "ci", "--ignore-scripts", "--prefix", SOCIAL], check=True)

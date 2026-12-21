@@ -103,9 +103,32 @@ def read(repo):
         return DEFAULTS.copy()
 
 
+REVIEW_KEYS = ("codex_auto_review", "claude_auto_review", "opencode_ask")
+
+
+def review_settings(repo):
+    # Never import approval grants through backups, remote updates or worker settings.
+    try:
+        data = json.loads(settings_file(repo).with_name("richy-review.json").read_text())
+    except FileNotFoundError:
+        return {}
+    if (not isinstance(data, dict) or any(key not in REVIEW_KEYS or type(flag) is not bool
+                                        for key, flag in data.items())):
+        raise ValueError("Invalid local reviewer settings.")
+    return data
+
+
+def save_review(repo, changes):
+    data = {**review_settings(repo), **changes}
+    _write(settings_file(repo).with_name("richy-review.json"), data)
+
+
 def save(repo, data):
     validate(data)
-    path = settings_file(repo)
+    _write(settings_file(repo), data)
+
+
+def _write(path, data):
     with NamedTemporaryFile("w", dir=path.parent, delete=False) as temp:
         json.dump(data, temp, indent=2)
         temp.write("\n")

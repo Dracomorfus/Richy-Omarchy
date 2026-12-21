@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "^(compact|resume)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/usr/bin/python3\" \"$CLAUDE_PROJECT_DIR/richy\" resume --hook",
+            "statusMessage": "Recovering this Richy chat"
+          }
+        ]
+      }
+    ]
+  }
+}

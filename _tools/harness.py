@@ -20,7 +20,7 @@ def require_opencode():
         raise ValueError("Richy needs OpenCode 2.5.x or newer in the 2.x series (mini and standalone).")
 
 
-def command(settings, worker=False):
+def command(settings, worker=False, *, machine=None):
     binary = connections.client(settings.get("provider", "codex"))
     if not shutil.which(binary):
         raise ValueError(f"Install {binary} with ./richy setup --dev or choose another provider.")
@@ -29,16 +29,24 @@ def command(settings, worker=False):
         if worker:
             return ["codex", *model, "--ask-for-approval", "never", "exec", "--sandbox", "workspace-write",
                     "--ephemeral", "-"]
+        if (machine or {}).get("codex_auto_review") is True:
+            return ["codex", *model, "--approve-for-me", START]
         return ["codex", *model, "--sandbox", "workspace-write", "--ask-for-approval", "on-request", START]
     if binary == "claude":
         if worker:
             return ["claude", *model, "--print", "--no-session-persistence", "--permission-mode", "acceptEdits",
                     "--tools", "Read,Glob,Grep,Edit,Write"]
-        return ["claude", *model, "--permission-mode", "default", START]
+        mode = "auto" if (machine or {}).get("claude_auto_review") is True else "default"
+        return ["claude", *model, "--permission-mode", mode, "--plugin-dir", "./.agents", START]
     require_opencode()
     if worker:
         return ["opencode", "run", "--standalone", *model]
-    return ["opencode", "mini", "--standalone", *model, "--prompt", START]
+    agent = []
+    if (machine or {}).get("opencode_ask") is True:
+        import provider_review
+        provider_review.check_ask()
+        agent = ["--agent", "richy-ask"]
+    return ["opencode", "mini", "--standalone", *model, *agent, "--prompt", START]
 
 
 def environment(binary):
@@ -52,7 +60,8 @@ def environment(binary):
 
 
 def launch():
-    args = command(connections.read(Path(__file__).resolve().parents[1]))
+    root = Path(__file__).resolve().parents[1]
+    args = command(connections.read(root), machine=connections.review_settings(root))
     env = environment(args[0])
     if args[0] == "claude":
         args[1:1] = ["--session-id", env["RICHY_CHAT_ID"]]

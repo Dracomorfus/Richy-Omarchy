@@ -132,6 +132,14 @@ class TaskStateTests(unittest.TestCase):
         self.cli("state", "forget", "alpha", "size", "--source", "withdrawn")
         checkpoint(a, "A updated")
         event = json.dumps({"hook_event_name": "SessionStart", "source": "compact", "session_id": a})
+        hook = json.loads((ROOT / ".claude/settings.json").read_text())["hooks"]["SessionStart"][0]
+        self.assertRegex("compact", hook["matcher"])
+        self.assertRegex("resume", hook["matcher"])
+        replay = subprocess.check_output(["bash", "-c", hook["hooks"][0]["command"]], cwd=self.scratch,
+                                         input=event.replace("compact", "resume"), text=True,
+                                         env={"CLAUDE_PROJECT_DIR": str(self.repo), "CLAUDE_CODE_SESSION_ID": b})
+        packet = json.loads(json.loads(replay)["hookSpecificOutput"]["additionalContext"].split("\n", 1)[1])
+        self.assertEqual(packet["task"], "alpha")
         context = json.loads(run(b, "resume", "--hook", stdin=event))["hookSpecificOutput"]["additionalContext"]
         packet = json.loads(context.split("\n", 1)[1])
         self.assertEqual((packet["task"], packet["next"]), ("alpha", "check A updated"))

@@ -58,6 +58,26 @@ Use `./richy integrations use codex default` to return to Codex and clear the ov
 - Claude and OpenCode use their own permission systems and may retain local history. OpenCode runs with its configured rules and can execute shell commands. Review them before running workers. A Git worktree and a post-run path check cannot sandbox a process. Richy adds no blanket approval flags. Claims, branch validation and rejected out-of-scope changes still apply.
 - Tested with Omarchy OpenCode 2.5.1 and Claude Code 2.1.346 using local provider fixtures. Commercial model access, quotas, external MCP permissions and login flows depend on the account. See the [OpenCode CLI](https://opencode.ai/docs/cli/) and [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
 
+## Interactive permissions and recovery
+
+Review the project before trusting it. Inspect requested modes and the local OpenCode rules with `./richy setup --permissions`. This runs OpenCode diagnostics in the checkout. It does not send a model prompt. `*` means every resource and `pattern` marks a narrower rule with its contents hidden. An unavailable rule list gives no assurance. Saved grants and additional policies can also affect the outcome.
+
+Enable only the choices you want. Each command affects new interactive chats on this machine. Replace `--` with `--no-` on the named option to undo a choice.
+
+```bash
+./richy setup --non-interactive --codex-auto-review
+./richy setup --non-interactive --claude-auto-review
+./richy setup --non-interactive --opencode-ask
+```
+
+- **Codex** requests [automatic review](https://learn.chatgpt.com/docs/sandboxing/auto-review) with workspace-write. The reviewer may refuse an action. Disabling the option restores client selection. Workers still use workspace-write without interactive escalation.
+- **Claude Code** normally starts in Manual. [Auto mode](https://code.claude.com/docs/en/permission-modes) uses a classifier on supported accounts and models. Check the mode indicator for fallback. `./richy setup --permissions --probe-claude-mode` sends a small tool-free request in a temporary directory and exits with code 2 on mismatch or missing confirmation. This can consume credit. It checks the selected Claude model when Claude is selected, otherwise the client default. A successful probe does not certify individual decisions or enable a shell sandbox. Worker tools remain limited to reading, searching and editing files.
+- **OpenCode and Grok** use [client permission rules](https://opencode.ai/docs/permissions/). The optional `richy-ask` agent asks for shell commands, edits and access outside the project. Launch stops if the rules cannot be verified or a conflicting deny is present. This policy adds prompts. It provides neither isolation nor model review. Workers retain their own client rules.
+
+Claude loads this checkout’s `.agents` as a local skills plugin. Review [.claude/settings.json](.claude/settings.json) and the [Codex hook](.codex/hooks.json) before trusting either. Both recover only the matching session after resume or compaction. Use `./richy resume` if hooks are disabled or you use OpenCode. Model logins, plugins and chat transcripts stay with each client.
+
+Review choices live in `richy-review.json` in the local Git common directory. Linked worktrees share these choices. Backups do not transfer them.
+
 ## Connect services
 
 | Name | How to finish |
