@@ -211,7 +211,7 @@ class Center(Menu):
             if node.value[0] == "session":
                 lines += ["", "Device only · S starts sharing future turns."]
             if node.value[0] == "chat":
-                lines += ["", "/center   Return here", "/history  Read all turns"]
+                lines += ["", "Esc       Back from chat", "/history  Read all turns"]
         return lines
 
     def frame(self, width, height):

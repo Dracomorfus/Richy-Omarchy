@@ -417,6 +417,7 @@ def interact(
     launch=None,
     shared=None,
     center=False,
+    reader=None,
 ):
     require(provider in ("codex", "claude", "opencode", "grok"), "Unknown provider.")
     require(
@@ -447,6 +448,7 @@ def interact(
     print("Commands: /status /claim /save /release /note /find WORD /title NAME /quit")
     print("After 5 quiet minutes the project releases. The next prompt claims it again.")
     stop = threading.Event()
+    redraw = threading.Event()
     held = None
 
     def watcher():
@@ -455,11 +457,13 @@ def interact(
             try:
                 if idle.idle():
                     print("\nSaved and released. This window is still open.", flush=True)
+                    redraw.set()
                 if time.monotonic() - last >= 45:
                     last = time.monotonic()
                     project.client.call("status")
             except (Problem, OSError) as e:
                 print("\n" + str(e), flush=True)
+                redraw.set()
 
     thread = threading.Thread(target=watcher, daemon=True)
     head = project.pull()
@@ -499,7 +503,9 @@ def interact(
         return True
 
     if center:
-        print("/center returns to the command center and keeps any active writer slot.")
+        print(
+            "Esc or an arrow at an empty prompt returns to the command center. /center keeps the project ready too."
+        )
     if shared:
         print("Shared with all paired devices on save or release. /history shows the conversation.")
         handoff = context()
@@ -508,12 +514,23 @@ def interact(
     try:
         while True:
             try:
-                cmd = input("Richy > ").strip()
+                raw = reader("Richy > ", chat=True, redraw=redraw) if reader else input("Richy > ")
+                # Also protect plain terminals and input queued before the editor opened.
+                if re.search(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]", raw):
+                    print("Ignored control keys. No message sent.")
+                    if center and not held:
+                        keep_ready = True
+                        break
+                    continue
+                cmd = raw.strip()
                 if not cmd:
                     continue
                 if cmd == "/quit":
                     break
                 if center and cmd == "/center":
+                    if held:
+                        print("A prompt is held. Use /retry or /discard before returning.")
+                        continue
                     keep_ready = True
                     break
                 with idle.lock:
@@ -557,11 +574,16 @@ def interact(
                             summary(project)
                             print("Project changed. Review before adding a note.")
                             continue
-                        task = input("Task ID: ")
-                        note = input("Direction: ")
-                        reason = input("Why: ")
-                        todo = input("Next: ")
-                        print(project.checkpoint(task, note, reason, todo))
+                        fields = []
+                        for question in ("Task ID: ", "Direction: ", "Why: ", "Next: "):
+                            value = (reader or input)(question)
+                            if reader and not value.strip():
+                                break
+                            fields.append(value)
+                        if len(fields) != 4:
+                            print("Note cancelled.")
+                            continue
+                        print(project.checkpoint(*fields))
                         idle.idle_at = time.monotonic() + 300
                     elif cmd == "/discard":
                         held = None

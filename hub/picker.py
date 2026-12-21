@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import unicodedata
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -28,11 +29,15 @@ def clean(value):
     return "".join(c if c.isprintable() else " " for c in str(value))
 
 
+def cell_width(c):
+    return 2 if unicodedata.east_asian_width(c) in "WF" else int(not unicodedata.combining(c))
+
+
 def fit(value, width, pad=False):
     size = 0
     out = []
     for c in clean(value):
-        cells = 2 if unicodedata.east_asian_width(c) in "WF" else int(not unicodedata.combining(c))
+        cells = cell_width(c)
         if size + cells > width:
             if out:
                 out[-1] = "…"
@@ -243,6 +248,9 @@ ESCAPES = {
     "[4~": "end",
     "[7~": "home",
     "[8~": "end",
+    "[3~": "delete",
+    "[200~": "paste_start",
+    "[201~": "paste_end",
     "[5~": "pgup",
     "[6~": "pgdn",
     "[Z": "backtab",
@@ -270,6 +278,7 @@ def read_key():
                 "O": "end",
                 "I": "pgup",
                 "Q": "pgdn",
+                "S": "delete",
                 "<": "f2",
                 "\x0f": "backtab",
             }.get(msvcrt.getwch(), "unknown")
@@ -291,8 +300,10 @@ def read_key():
                 seq += b.decode("ascii", "replace")
                 if seq in ESCAPES:
                     return ESCAPES[seq]
+                # Consume the entire CSI event, even for an unsupported function key.
                 if not any(k.startswith(seq) for k in ESCAPES):
-                    break
+                    if not seq.startswith("[") or "@" <= seq[-1] <= "~":
+                        break
             return "unknown" if seq else "esc"
         if raw[0] >= 192:
             for _ in range(1 + (raw[0] >= 224) + (raw[0] >= 240)):
@@ -324,14 +335,138 @@ def supported():
     )
 
 
-def choose(menu):
-    if os.name != "nt":
-        import termios
-        import tty
+@contextmanager
+def keyboard():
+    """Use the same terminal mode in the picker and its text fields."""
+    if os.name == "nt":
+        yield
+        return
+    import termios
+    import tty
 
-        fd = sys.stdin.fileno()
-        old = termios.tcgetattr(fd)
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    try:
         tty.setcbreak(fd)
+        yield
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+
+def edit_line(chat, redraw=None):
+    """A navigation event can leave an empty field. Only Enter submits text."""
+    text = ""
+    cursor = 0
+    pasting = False
+    pending = []
+    cancel = "/center" if chat else ""
+    while True:
+        width = max(1, shutil.get_terminal_size((80, 24)).columns - 2)
+        if text:
+            hint = "Esc clear" if chat else "Esc cancel"
+        else:
+            hint = "Esc or arrows back" if chat else "Esc cancel"
+        prefix = ("Chat  " if chat else "") + hint + "  › "
+        if len(prefix) + 6 > width:
+            prefix = "Esc › " if width > 12 else "› "
+        space = max(1, width - len(prefix))
+        start, used = cursor, 0
+        while start > 0:
+            cells = cell_width(text[start - 1])
+            if used + cells >= space:
+                break
+            start -= 1
+            used += cells
+        tail = fit(text[cursor : cursor + space], space - used)
+        print(
+            "\r\033[2K"
+            + MINT
+            + prefix
+            + RESET
+            + text[start:cursor]
+            + tail
+            + "\r\033["
+            + str(len(prefix) + used)
+            + "C",
+            end="",
+            flush=True,
+        )
+        while True:
+            key = read_key()
+            if key is None:
+                if (redraw is not None and redraw.is_set()) or max(
+                    1, shutil.get_terminal_size((80, 24)).columns - 2
+                ) != width:
+                    if redraw is not None:
+                        redraw.clear()
+                    break
+                continue
+            if pasting:
+                if key in ("interrupt", "esc"):
+                    return cancel
+                if key == "paste_end":
+                    value = "".join(pending)
+                    pending.clear()
+                    text = text[:cursor] + value + text[cursor:]
+                    cursor += len(value)
+                    pasting = False
+                    break
+                if key in ("enter", "tab"):
+                    pending.append(" ")
+                elif len(key) == 1 and key.isprintable():
+                    pending.append(key)
+                continue
+            if key == "paste_start":
+                pasting = True
+                continue
+            break
+        if key is None:
+            continue
+        if key == "interrupt" or (not text and key in ("up", "down", "left", "right", "esc")):
+            return cancel
+        if key == "esc" and not chat:
+            return cancel
+        if key in ("clear", "esc"):
+            text, cursor = "", 0
+        elif key == "enter":
+            if text:
+                print("\r\033[2K" + ("You › " if chat else "› ") + text, end="")
+            return text
+        elif key == "left":
+            cursor = max(0, cursor - 1)
+        elif key == "right":
+            cursor = min(len(text), cursor + 1)
+        elif key == "home":
+            cursor = 0
+        elif key == "end":
+            cursor = len(text)
+        elif key == "erase" and cursor:
+            text = text[: cursor - 1] + text[cursor:]
+            cursor -= 1
+        elif key == "delete":
+            text = text[:cursor] + text[cursor + 1 :]
+        elif len(key) == 1 and key.isprintable():
+            text = text[:cursor] + key + text[cursor:]
+            cursor += 1
+
+
+def read_line(prompt, *, chat=False, redraw=None):
+    if not supported():
+        return input(prompt)
+    if not chat:
+        print(clean(prompt).rstrip(" >"))
+    with keyboard():
+        try:
+            print("\033[?2004h", end="", flush=True)
+            return edit_line(chat, redraw)
+        except KeyboardInterrupt:
+            return "/center" if chat else ""
+        finally:
+            print("\033[?2004l" + RESET, flush=True)
+
+
+@keyboard()
+def choose(menu):
     try:
         print("\033[?1049h\033[?25l", end="", flush=True)
         previous = None
@@ -350,8 +485,6 @@ def choose(menu):
     except KeyboardInterrupt:
         return "back", None
     finally:
-        if os.name != "nt":
-            termios.tcsetattr(fd, termios.TCSADRAIN, old)
         print(RESET + "\033[?25h\033[?1049l", end="", flush=True)
 
 
@@ -541,7 +674,12 @@ def settings(name, default):
     cursor = 0
     while True:
         options = [
-            Row("launch", "Start session", label(provider), "Open " + name + " with the options below."),
+            Row(
+                "launch",
+                "Start session",
+                label(provider),
+                "Open chat. Esc or an arrow at an empty prompt returns to the menu.",
+            ),
             Row("provider", "Provider", label(provider), "Choose a client installed on this device."),
             Row(
                 "model", "Model", model or "Client default", "Use the client default or type a model ID."
@@ -586,7 +724,7 @@ def settings(name, default):
             if mode == "default":
                 model = None
             if mode == "custom":
-                value = input(
+                value = read_line(
                     "Model ID (" + ("xai/grok-..." if provider == "grok" else "blank to keep") + ") > "
                 ).strip()
                 if value:
@@ -645,7 +783,7 @@ def project_menu(client, name, default, saved=None, shared=None):
         if not mode:
             return
         if mode == "shared":
-            label = input(
+            label = read_line(
                 "Shared chat title · visible turns go to all paired devices (blank cancels) > "
             ).strip()
             if not label:
@@ -656,7 +794,7 @@ def project_menu(client, name, default, saved=None, shared=None):
             return
     with project.exclusive():
         status(project)
-        if not approve(project):
+        if not approve(project, read_line):
             return
         provider, model, auto = options
         launch = None
@@ -676,6 +814,7 @@ def project_menu(client, name, default, saved=None, shared=None):
             launch=launch,
             shared=shared,
             center=True,
+            reader=read_line,
         )
 
 
@@ -688,7 +827,7 @@ def change(client, value, action):
         if action == " ":
             marks.update(row["key"], pin=not row["pinned"])
         else:
-            new = input("Local session name (blank to cancel) > ").strip()
+            new = read_line("Local session name (blank to cancel) > ").strip()
             if new:
                 marks.update(row["key"], title=new)
 
@@ -711,6 +850,7 @@ def menu(client, local=None):
     from .files import read
     from .library import Library, catalog, organize, toggle
 
+    waiting = "Wait for the refresh to finish."
     data, books = {}, {}
     closed = set()
     message = ""
@@ -773,7 +913,7 @@ def menu(client, local=None):
             pending = None
             m.update(build_tabs(), data, books)
             m.status = data["device"] + "  ·  Connected" if data else "Hub offline"
-            m.message = warning or m.message
+            m.message = warning or ("" if m.message == waiting else m.message)
             if prev:
                 focus(prev.value, getattr(prev, "path", None))
 
@@ -801,19 +941,25 @@ def menu(client, local=None):
             if action == "g" or value == "retry" or (action == "r" and not project):
                 reload = pending is None
             elif action == "r":
-                require(pending is None, "Wait for the refresh to finish.")
+                # A response may have arrived during read_key. Keep the displayed
+                # writer generation so an old Ready command can never release it.
+                expected = data["projects"].get(project, {})
+                refresh()
+                require(pending is None, waiting)
+                require(data, "Hub offline. Press R to reconnect.")
                 reload = True
-                message = toggle(client, project, data["projects"].get(project, {}))
+                message = toggle(client, project, expected, read_line)
             elif action in ("f", "m", "d") or (action == "f2" and kind in ("folder", "chat")):
                 require(project, "Select a project, folder or chat first.")
-                require(pending is None, "Wait for the refresh to finish.")
+                refresh()
+                require(pending is None, waiting)
                 require(
                     data["projects"].get(project, {}).get("owned"), "Press R to ready this project first."
                 )
                 items = books.get(project, {})
                 key = value[2] if kind in ("folder", "chat") else None
                 if action == "f":
-                    name = input("Shared folder name (blank cancels) > ").strip()
+                    name = read_line("Shared folder name (blank cancels) > ").strip()
                     if not name:
                         continue
                     parent = key if kind == "folder" else items[key]["parent"] if key else ""
@@ -821,7 +967,7 @@ def menu(client, local=None):
                     if route:
                         closed.discard(route)
                 elif action == "f2":
-                    name = input("Shared name (blank cancels) > ").strip()
+                    name = read_line("Shared name (blank cancels) > ").strip()
                     if not name:
                         continue
                     organize(client, project, Library.edit, key, label=name)
@@ -865,7 +1011,7 @@ def menu(client, local=None):
                     if kind == "chat"
                     else ""
                 )
-                label = input(
+                label = read_line(
                     "Shared chat title · visible turns go to all paired devices (blank cancels) > "
                 ).strip()
                 if label:
@@ -883,7 +1029,7 @@ def menu(client, local=None):
                 change(client, value, action)
             elif action == "n" or value == "new":
                 require(data, "Connect to Hub before creating a project.")
-                name = input("New project name (blank cancels) > ").strip()
+                name = read_line("New project name (blank cancels) > ").strip()
                 if name:
                     name = slug(name)
                     require(name not in data["projects"], "Project already exists.")

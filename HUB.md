@@ -43,9 +43,13 @@ Choose **Projects** and press **N**. Review the eligible documents before enabli
 
 ## Pick up a chat on another device
 
+**Getting back to the tree**
+
+At an empty chat prompt press **Esc** or any arrow. The command center returns with the project still ready. While typing, **← →** move the cursor and **Esc** clears the draft. Press **Esc** again to return. **Esc** also cancels a name field. To save and release the project, select it in the tree and press **R**.
+
 1. Under **Chats**, select a project and press **R** to claim the writer slot. Review the project before approving sync. Browsing alone leaves it available.
 2. Press **F** to make a folder. Select it and press **F** again for a subfolder, or **C** for a shared chat. Choose your provider, model and approval policy. The first completed exchange creates the chat entry.
-3. When the reply finishes, type `/center`. Select the project, a folder or a chat in that project and press **R** to save and release. Wait for the release message. A failed save or interrupted turn needs attention on the original device.
+3. When the reply finishes, press **Esc** at the empty prompt or type `/center`. Select the project, a folder or a chat in that project and press **R** to save and release. Wait for the release message. A failed save or interrupted turn needs attention on the original device.
 4. On the other device press **G** to refresh. Expand the originating environment, project and folder. Select the same chat, press **R** to ready the project and **Enter** to continue. Use `/history` for all saved turns. The new provider receives the most recent 32,000 characters as reference with your first message.
 
 The project has one writer across all folders. Pressing **R** while another session owns it cannot take it over. A claim in the command center stays active until released. Inside a chat, `/save` publishes changes while keeping ownership, `/release` saves and frees the project and `/quit` exits after releasing held work. An open chat attempts to save and release after five idle minutes.

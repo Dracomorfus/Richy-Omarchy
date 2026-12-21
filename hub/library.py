@@ -123,11 +123,13 @@ def catalog(client, name, head, device):
     return check(json.loads(raw))
 
 
-def approve(project):
+def approve(project, ask=None):
     if project.state.get("approved"):
         return True
     print(json.dumps(project.preview(), indent=2))
-    if input("Sync eligible project files, including future additions? [y/N] ").lower().strip() != "y":
+    if (ask or input)(
+        "Sync eligible project files, including future additions? [y/N] "
+    ).lower().strip() != "y":
         return False
     project.accept()
     return True
@@ -142,7 +144,7 @@ def status(project):
     return head
 
 
-def toggle(client, name, expected):
+def toggle(client, name, expected, ask=None):
     """Never turn a stale release request into a new claim, or steal another session."""
     project = Project(client, name)
     with project.exclusive():
@@ -157,7 +159,7 @@ def toggle(client, name, expected):
             require(project.state.get("approved"), "Review this project before syncing.")
             project.save(release=True)
             return name + " released · shared changes saved"
-        if not approve(project):
+        if not approve(project, ask):
             return "Cancelled · no writer claimed"
         project.acquire()
         return name + " ready on this device"

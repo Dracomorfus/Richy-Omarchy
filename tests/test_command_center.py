@@ -176,6 +176,90 @@ class CommandCenter(unittest.TestCase):
         toggle(self.windows, "demo", in_use)
         self.assertTrue(b.rpc("head")["mine"])
 
+    def test_navigation_input_never_becomes_a_chat_turn(self):
+        self.flip(self.linux)
+        chat = organize(self.linux, "demo", Library.create, "chat", "Draft")
+        # A terminal with line buffering can deliver old keys together with a command.
+        with (
+            patch("hub.session.binary", return_value="fake"),
+            patch.object(CliSession, "turn", return_value="completed") as provider,
+            patch("builtins.print"),
+            patch("builtins.input", side_effect=["\x1b[A\x1b[Bq/center", "/center"]),
+        ):
+            interact(self.a, "opencode", shared={"key": chat}, center=True)
+        provider.assert_not_called()
+        self.assertTrue(self.a.rpc("head")["mine"])
+        self.assertEqual(Library(self.a).history(chat), [])
+
+    def test_arrow_or_escape_returns_from_chat_with_writer(self):
+        self.flip(self.linux)
+        key = organize(self.linux, "demo", Library.create, "chat", "Example")
+        for event in ("esc", "up", "down", "left", "right"):
+            with (
+                self.subTest(event=event),
+                patch.object(picker, "settings", return_value=("codex", None, False)),
+                patch.object(picker, "supported", return_value=True),
+                patch.object(picker, "keyboard"),
+                patch.object(picker, "read_key", side_effect=[event]),
+                patch("builtins.input", side_effect=AssertionError("Line buffering in chat")),
+                patch.object(Codex, "turn") as provider,
+                patch("builtins.print"),
+            ):
+                picker.project_menu(self.linux, "demo", {}, shared={"key": key})
+                provider.assert_not_called()
+                self.assertTrue(self.a.rpc("head")["mine"])
+                self.assertEqual(Library(self.a).history(key), [])
+
+    def test_editing_and_cancel_in_commands_and_names(self):
+        for keys, chat, expected in (
+            (["a", "c", "left", "b", "right", "enter"], True, "abc"),
+            (["x", "home", "delete", "é", "中", "erase", "enter"], True, "é"),
+            (["x", "up", "down", "end", "enter"], True, "x"),
+            (["x", "esc", "esc"], True, "/center"),
+            (["x", "esc"], False, ""),
+            (["up"], False, ""),
+            (["paste_start", "a", "enter", "b", "paste_end", "enter"], True, "a b"),
+            (["unknown", "tab", "esc"], True, "/center"),
+        ):
+            with (
+                self.subTest(keys=keys),
+                patch.object(picker, "read_key", side_effect=keys),
+                patch("builtins.print"),
+            ):
+                self.assertEqual(picker.edit_line(chat), expected)
+
+    def test_cancel_keyboard_approval_does_not_claim(self):
+        self.project(self.windows)
+        with (
+            patch.object(picker, "supported", return_value=True),
+            patch.object(picker, "keyboard"),
+            patch.object(picker, "read_key", side_effect=["esc"]),
+            patch("builtins.print"),
+        ):
+            toggle(self.windows, "demo", self.head(), picker.read_line)
+        self.assertIsNone(self.head()["writer"])
+
+    def test_r_after_completed_refresh_keeps_displayed_intent(self):
+        self.flip(self.linux)
+        actions = iter(("g", "r", "back"))
+
+        def press(menu):
+            action = next(actions)
+            # The network result was queued while read_key was waiting for R.
+            if action != "r":
+                menu.poll()
+            if action == "back":
+                return action, None
+            self.assertTrue(menu.seek(("laptop", "demo")))
+            return menu.key(action)
+
+        with (
+            patch("hub.picker.threading.Thread.start", lambda thread: thread.run()),
+            patch.object(picker, "choose", side_effect=press),
+        ):
+            picker.menu(self.linux, {"provider": "codex"})
+        self.assertIsNone(self.head()["writer"])
+
     def test_navigation_sequences(self):
         for code in ("[1~", "[7~", "OH", "[H"):
             self.assertEqual(picker.ESCAPES[code], "home")
