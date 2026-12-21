@@ -16,6 +16,10 @@
 
 **Quick keys.** Optionally [install Super + backtick or choose another shortcut](#desktop-and-voice) to toggle Richy. In Richy Terminal, use **Ctrl+B**, then **D** to detach. With [voice setup](#desktop-and-voice), **F8** starts dictation, **Enter** inserts a draft and **Esc** cancels. The [shortcut guide](FEATURES.md#keyboard-shortcuts) distinguishes Richy controls from Omarchy and Windows bindings.
 
+## Optional session picker
+
+Run `./richy setup --hub` to start new interactive chats in the [Hub picker](HUB.md). In Richy Terminal press **F9** for the picker and **F9** again to return to a running chat. An existing custom F9 binding takes precedence. Browse local chats without a server. Pair a device with your own Hub for shared projects, local session bookmarks and handoffs. Run `./richy setup --no-hub` to restore direct startup.
+
 ## Get started
 
 [First-time setup](#first-time-setup) · [Clients and integrations](INTEGRATIONS.md) · [Model selection](#choose-a-model) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Backup and sync](#backups-and-workspace-sync) · [VM provisioning](#guided-vm-provisioning) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Test by use](#test-by-use) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)

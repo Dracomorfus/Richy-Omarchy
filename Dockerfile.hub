@@ -1,0 +1,14 @@
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS runtime
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /opt/richy
+RUN mkdir -p /keys /data /run/richy && chown 10001:10001 /keys /data /run/richy
+COPY --chown=10001:10001 hub/ hub/
+USER 10001:10001
+ENTRYPOINT ["python","-m","hub"]
+CMD ["serve"]
+
+FROM runtime AS keys
+USER root
+RUN python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: cryptography==51.0.1
+USER 10001:10001
+CMD ["keys"]

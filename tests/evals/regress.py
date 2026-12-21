@@ -27,10 +27,10 @@ RUNS = ROOT / ".richy-runtime/regression"
 # Top-level CLI commands are discovered from the actual help, and skills from
 # the same workspace the user sees. Extra desktop entry points have no CLI verb.
 DESKTOP = {"agent", "terminal", "dictate"}
-HELPERS = {"bridge", "guard", "updater", "vm", "backup", "attention", "dictate", "launcher_check", "task_state", "terminal_width",
+HELPERS = {"hub_launch", "bridge", "guard", "updater", "vm", "backup", "attention", "dictate", "launcher_check", "task_state", "terminal_width",
            "workers", "worker_claims", "worker_linear", "worker_run", "worker_github",
            "integrations", "development", "harness", "provider_review", "setup", "connections", "install_desktop", "desktop_options", "voice_setup", "improve", "project_board"}
-MODULES = {"test_bridge": "bridge", "test_update": "update", "test_vm": "vm", "test_backup": "backup",
+MODULES = {"test_hub": "hub", "test_hub_launch": "hub", "test_hub_stress": "hub", "test_bridge": "bridge", "test_update": "update", "test_vm": "vm", "test_backup": "backup",
            "test_use_workflow": "test-use", "test_phone": "phone", "test_windows": "windows", "test_by_use": "test-use", "test_terminal_width": "terminal-width",
            "test_launcher_check": "check-launcher", "test_task_state": "state",
            "test_worker_claims": "workers", "test_worker_run": "workers",
@@ -348,7 +348,7 @@ def main():
         parser.error(f"Missing or stale coverage for {', '.join(gaps)}")
     code = digest([ROOT / ".claude/settings.json", ROOT / ".opencode/agents/richy-ask.md",
                    ROOT / ".opencode/plugins/richy.js",
-                   ROOT / "CLAUDE.md", ROOT / "richy", *(ROOT / "_tools").glob("*.py"), *(ROOT / "_tools/marketplace").glob("*.*"),
+                   ROOT / "CLAUDE.md", ROOT / "richy", *(ROOT / "hub").glob("*.py"), *(ROOT / "_tools").glob("*.py"), *(ROOT / "_tools/marketplace").glob("*.*"),
                    *(ROOT / "_tools/show").glob("*.*"),
                    *(p for p in (ROOT / "_tools/phone").glob("*") if p.is_file()),
                    ROOT / "tests/windows_signin_replay.py",

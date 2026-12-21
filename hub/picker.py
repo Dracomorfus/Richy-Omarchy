@@ -1,0 +1,785 @@
+"""Arrow-key Hub browser. Browse local metadata only until an explicit open."""
+
+from dataclasses import dataclass
+from datetime import datetime
+import os
+import shutil
+import threading
+import queue
+import sys
+import time
+import unicodedata
+
+from .client import Project, workspace
+from .files import Problem, require, slug
+from .session import Bookmarks, check_model, interact
+
+RESET = "\033[0m"
+TEXT = "\033[38;5;255m"
+DIM = "\033[38;5;246m"
+MINT = "\033[38;5;116m"
+GOLD = "\033[38;5;222m"
+SEL = "\033[48;5;24;38;5;231;1m"
+BOLD = "\033[1m"
+
+
+def clean(value):
+    return "".join(c if c.isprintable() else " " for c in str(value))
+
+
+def fit(value, width, pad=False):
+    size = 0
+    out = []
+    for c in clean(value):
+        cells = 2 if unicodedata.east_asian_width(c) in "WF" else int(not unicodedata.combining(c))
+        if size + cells > width:
+            if out:
+                out[-1] = "…"
+            break
+        size += cells
+        out.append(c)
+    return "".join(out) + (" " * max(width - size, 0) if pad else "")
+
+
+@dataclass
+class Row:
+    value: object
+    title: str
+    meta: str = ""
+    detail: str = ""
+    pinned: bool = False
+
+
+class Menu:
+    def __init__(self, tabs, title="Sessions", status="", message="", actions=False):
+        self.tabs = tabs
+        self.title = title
+        self.status = status
+        self.message = message
+        self.actions = actions
+        self.tab = self.pos = 0
+        self.query = ""
+        self.search = False
+        self.page = 8
+        self.poll = None
+
+    def visible(self):
+        rows = self.tabs[self.tab][1]
+        terms = self.query.casefold().split()
+        return [
+            r
+            for r in rows
+            if all(t in (r.title + " " + r.meta + " " + r.detail).casefold() for t in terms)
+        ]
+
+    def current(self):
+        rows = self.visible()
+        self.pos = min(self.pos, max(0, len(rows) - 1))
+        return rows[self.pos] if rows else None
+
+    def key(self, key):
+        if key == "interrupt":
+            return "back", None
+        if key == "esc" and (self.search or self.query):
+            self.query = ""
+            self.search = False
+            self.pos = 0
+        elif key == "esc" or (not self.search and key == "q"):
+            return "back", None
+        elif key in ("right", "tab", "left", "backtab") and len(self.tabs) > 1:
+            self.tab = (self.tab + (-1 if key in ("left", "backtab") else 1)) % len(self.tabs)
+            self.pos = 0
+            self.query = ""
+            self.search = False
+        elif key == "enter":
+            if self.current():
+                return "open", self.current().value
+        elif key in ("up", "down", "home", "end", "pgup", "pgdn"):
+            n = max(1, len(self.visible()))
+            self.pos = {
+                "up": (self.pos - 1) % n,
+                "down": (self.pos + 1) % n,
+                "home": 0,
+                "end": n - 1,
+                "pgup": max(0, self.pos - self.page),
+                "pgdn": min(n - 1, self.pos + self.page),
+            }[key]
+        elif self.search:
+            if key == "erase":
+                self.query = self.query[:-1]
+            elif key == "clear":
+                self.query = ""
+            elif len(key) == 1 and key.isprintable() and len(self.query) < 72:
+                self.query += key
+            self.pos = 0
+        elif key == "/":
+            self.search = True
+        elif self.actions and key in (" ", "f2", "r", "n", "v"):
+            return key, self.current().value if self.current() else None
+
+
+def render(menu, width, height):
+    width = max(1, width - 1)
+    if width < 36 or height < 12:
+        return fit("Enlarge terminal or press Esc", width)
+    w = min(width - 4, 108)
+    pad = " " * ((width - w) // 2)
+    rows = menu.visible()
+    active = menu.current()
+    menu.page = max(1, height - 12)
+    offset = max(0, min(menu.pos - menu.page // 2, len(rows) - menu.page))
+    lines = []
+
+    def line(body):
+        lines.append(pad + body + RESET)
+
+    line("")
+    name = " RICHY  /  " + menu.title
+    line(
+        MINT
+        + BOLD
+        + fit(name, w // 2, True)
+        + RESET
+        + DIM
+        + fit(menu.status, w - w // 2).rjust(w - w // 2)
+    )
+    line(DIM + "─" * w)
+    if len(menu.tabs) > 1:
+        line(
+            "".join(
+                (MINT + BOLD if i == menu.tab else DIM)
+                + " "
+                + label
+                + ("  " if w < 48 else "   ")
+                + RESET
+                for i, (label, _) in enumerate(menu.tabs)
+            )
+        )
+    else:
+        line(GOLD + fit(" " + menu.tabs[0][0], w))
+    count = f"{menu.pos + 1 if active else 0} / {len(rows)}"
+    hint = (" / " + menu.query + "▏") if menu.search else " / Search"
+    line((TEXT if menu.search else DIM) + fit(hint, w - len(count) - 1, True) + DIM + count)
+    line("")
+    for r in rows[offset : offset + menu.page]:
+        picked = r is active
+        mark = (" › " if picked else "   ") + ("★ " if r.pinned else "  ")
+        right = min(38, w // 2) if r.meta else 0
+        label = fit(r.title, w - right - 6, True)
+        meta = fit(r.meta, right).rjust(right)
+        line(
+            (SEL if picked else GOLD if r.pinned else TEXT)
+            + mark
+            + label
+            + ("" if picked else DIM)
+            + meta
+            + " "
+        )
+    if not rows:
+        line(
+            DIM
+            + fit(
+                "   Connecting to Hub…"
+                if menu.status == "Connecting…"
+                else "   No matches. Esc clears the search."
+                if menu.query
+                else "   Nothing here yet.",
+                w,
+            )
+        )
+    while len(lines) < height - 6:
+        line("")
+    line(DIM + "─" * w)
+    line(MINT + fit(" " + (active.detail if active else "Use the arrow keys to browse."), w))
+    tip = ""
+    if menu.actions:
+        saved = active and isinstance(active.value, tuple) and active.value[0] == "session"
+        tip = (
+            " Space Pin   F2 Rename   N New project   R Refresh"
+            if saved
+            else " N New project   R Refresh   V Sync vault"
+        )
+    if menu.search:
+        tip = " Type to filter   Backspace Delete   Esc Clear"
+    line((GOLD if menu.message else DIM) + fit(menu.message or tip, w))
+    helptext = " ↑↓ Move    Enter Open    Esc Back"
+    if w >= 59 and len(menu.tabs) > 1:
+        helptext = " ↑↓ Move    ←→ Tabs    Enter Open    Esc Back    Q Close"
+    line(TEXT + fit(helptext, w))
+    return "\r\n".join(lines)
+
+
+KEYS = {
+    "\r": "enter",
+    "\n": "enter",
+    "\t": "tab",
+    "\x03": "interrupt",
+    "\x04": "interrupt",
+    "\x1b": "esc",
+    "\x7f": "erase",
+    "\b": "erase",
+    "\x15": "clear",
+}
+ESCAPES = {
+    "[A": "up",
+    "[B": "down",
+    "[C": "right",
+    "[D": "left",
+    "OA": "up",
+    "OB": "down",
+    "OC": "right",
+    "OD": "left",
+    "[H": "home",
+    "[F": "end",
+    "OH": "home",
+    "OF": "end",
+    "[5~": "pgup",
+    "[6~": "pgdn",
+    "[Z": "backtab",
+    "OQ": "f2",
+    "[12~": "f2",
+    "[[B": "f2",
+}
+
+
+def read_key():
+    if os.name == "nt":
+        import msvcrt
+
+        if not msvcrt.kbhit():
+            time.sleep(0.05)
+            return None
+        c = msvcrt.getwch()
+        if c in ("\0", "\xe0"):
+            return {
+                "H": "up",
+                "P": "down",
+                "K": "left",
+                "M": "right",
+                "G": "home",
+                "O": "end",
+                "I": "pgup",
+                "Q": "pgdn",
+                "<": "f2",
+            }.get(msvcrt.getwch(), "unknown")
+    else:
+        import select
+
+        fd = sys.stdin.fileno()
+        if not select.select([fd], [], [], 0.5)[0]:
+            return None
+        raw = os.read(fd, 1)
+        if not raw:
+            raise EOFError
+        if raw == b"\x1b":
+            seq = ""
+            while len(seq) < 10 and select.select([fd], [], [], 0.07)[0]:
+                b = os.read(fd, 1)
+                if not b:
+                    break
+                seq += b.decode("ascii", "replace")
+                if seq in ESCAPES:
+                    return ESCAPES[seq]
+                if not any(k.startswith(seq) for k in ESCAPES):
+                    break
+            return "unknown" if seq else "esc"
+        if raw[0] >= 192:
+            for _ in range(1 + (raw[0] >= 224) + (raw[0] >= 240)):
+                if not select.select([fd], [], [], 0.07)[0]:
+                    break
+                raw += os.read(fd, 1)
+        c = raw.decode("utf-8", "replace")
+    return KEYS.get(c, c)
+
+
+def supported():
+    return (
+        sys.stdin.isatty()
+        and sys.stdout.isatty()
+        and os.getenv("TERM") != "dumb"
+        and (os.name != "nt" or os.getenv("WT_SESSION") or os.getenv("TERM"))
+    )
+
+
+def choose(menu):
+    if os.name != "nt":
+        import termios, tty
+
+        fd = sys.stdin.fileno()
+        old = termios.tcgetattr(fd)
+        tty.setcbreak(fd)
+    try:
+        print("\033[?1049h\033[?25l", end="", flush=True)
+        previous = None
+        while True:
+            if menu.poll:
+                menu.poll()
+            frame = render(menu, *shutil.get_terminal_size((80, 24)))
+            if frame != previous:
+                print("\033[H\033[2J" + frame, end="", flush=True)
+                previous = frame
+            key = read_key()
+            if key:
+                action = menu.key(key)
+                if action:
+                    return action
+    except KeyboardInterrupt:
+        return "back", None
+    finally:
+        if os.name != "nt":
+            termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        print(RESET + "\033[?25h\033[?1049l", end="", flush=True)
+
+
+def select(title, caption, rows):
+    return choose(Menu([(caption, rows)], title))[1]
+
+
+def ago(stamp):
+    if not stamp:
+        return "Not seen"
+    seconds = max(0, int(time.time() - stamp))
+    if seconds < 60:
+        return "Just now"
+    if seconds < 3600:
+        return f"{seconds // 60}m ago"
+    if seconds < 86400:
+        return f"{seconds // 3600}h ago"
+    return f"{seconds // 86400}d ago"
+
+
+def label(provider):
+    return {"opencode": "OpenCode", "grok": "Grok", "codex": "Codex", "claude": "Claude"}[provider]
+
+
+def policy(provider, auto):
+    if provider in ("opencode", "grok"):
+        return "Client rules"
+    return "Auto review" if auto else "Manual review"
+
+
+def checked_status(data):
+    """Validate the whole snapshot before replacing a usable menu."""
+    message = "Hub returned an invalid status. Press R to retry."
+    require(
+        isinstance(data, dict)
+        and isinstance(data.get("projects"), dict)
+        and isinstance(data.get("devices"), list),
+        message,
+    )
+    require(slug(data.get("device")) == data["device"], message)
+    for project, head in data["projects"].items():
+        require(
+            slug(project) == project
+            and isinstance(head, dict)
+            and type(head.get("rev")) is int
+            and head["rev"] >= 0,
+            message,
+        )
+        if head.get("writer") is not None:
+            require(slug(head["writer"]) == head["writer"], message)
+    for item in data["devices"]:
+        require(
+            isinstance(item, dict)
+            and slug(item.get("name")) == item["name"]
+            and type(item.get("recent")) is bool
+            and "last_seen" in item,
+            message,
+        )
+        stamp = item["last_seen"]
+        require(stamp is None or (type(stamp) in (int, float) and 0 <= stamp < 2**40), message)
+    return data
+
+
+def rows(client, data, local):
+    sessions = []
+    if local:
+        for window, (index, cmd) in local.get("windows", dict)().items():
+            name = label(cmd) if cmd in ("codex", "claude", "opencode") else "window " + index
+            sessions.append(
+                Row(
+                    ("window", window),
+                    "Return to " + name,
+                    "Running  ·  " + index,
+                    "Switch to the running terminal without opening a new conversation.",
+                )
+            )
+        sessions.append(
+            Row(
+                "local",
+                "New local chat",
+                label(local["provider"]),
+                "Start in the Richy workspace using your saved launcher settings.",
+            )
+        )
+        if local["provider"] == "codex":
+            sessions.append(
+                Row(
+                    "resume",
+                    "Resume local chat",
+                    "Codex history",
+                    "Choose a conversation in Codex's workspace picker.",
+                )
+            )
+    projects = []
+    devices = []
+    recent = []
+    for name, head in sorted(data.get("projects", {}).items()):
+        if slug(name) != name:
+            continue
+        writer = head.get("writer")
+        state = ("In use · " + writer) if writer else "Available"
+        item = Row(
+            ("project", name),
+            "Open " + name,
+            f"r{head['rev']}  ·  {state}",
+            "Hub project   /   New session, latest chat or synced handoff",
+        )
+        projects.append(item)
+        if (
+            not (client.path / "local" / name / "state.json").is_file()
+            or not (workspace() / name).is_dir()
+        ):
+            continue
+        try:
+            project = Project(client, name)
+            if not project.state.get("approved"):
+                continue
+            for row in Bookmarks.saved(project):
+                unit = "turn" if row["turns"] == 1 else "turns"
+                at = row["at"] / 1e9
+                title = row["title"] or name + "  ·  " + datetime.fromtimestamp(at).strftime(
+                    "%b %d, %H:%M:%S"
+                )
+                caption = f"{name}   /   {row['model'] or 'Default model'}   /   {policy(row['provider'], row['auto'])}   /   {row['turns']} {unit}   /   {state}"
+                item = Row(
+                    ("session", name, row),
+                    title,
+                    label(row["provider"]) + "  ·  " + ago(at),
+                    caption,
+                    row["pinned"],
+                )
+                recent.append((row["pinned"], at, item))
+        except (OSError, ValueError, Problem, OverflowError):
+            continue
+    # Init creates a local guide. A project only appears in server status
+    # after its first claim, so cancelling setup must not hide the draft.
+    if data.get("device"):
+        for meta in sorted((client.path / "local").glob("*")):
+            name = meta.name
+            if name in data["projects"] or meta.is_symlink() or not meta.is_dir():
+                continue
+            try:
+                if slug(name) != name:
+                    continue
+                folder = workspace() / name
+                guide = folder / "CONTEXT.md"
+                if folder.is_symlink() or guide.is_symlink() or not guide.is_file():
+                    continue
+            except (Problem, OSError):
+                continue
+            projects.append(
+                Row(
+                    ("project", name),
+                    "Open " + name,
+                    "Local only",
+                    "Continue setup on this device. Sync requires project approval.",
+                )
+            )
+    recent.sort(key=lambda r: r[:2], reverse=True)
+    sessions = [item for pinned, _, item in recent if pinned] + sessions
+    sessions.extend(item for pinned, _, item in recent if not pinned)
+    sessions.extend(projects)
+    projects = projects + [
+        Row("new", "Create Hub project", "New", "Start with a project name and review eligible files.")
+    ]
+    if not sessions and data.get("device"):
+        sessions.extend(projects)
+    for d in data.get("devices", []):
+        current = d["name"] == data["device"]
+        busy = [p for p, h in data["projects"].items() if h.get("writer") == d["name"]]
+        devices.append(
+            Row(
+                ("device", d["name"]),
+                d["name"] + ("  ·  This device" if current else ""),
+                ("Recent" if d["recent"] else "Away") + "  ·  " + ago(d["last_seen"]),
+                "Writing   /   " + ", ".join(busy) if busy else "No active project claims",
+            )
+        )
+    return [("Sessions", sessions), ("Projects", projects), ("Devices", devices)]
+
+
+def settings(name, default):
+    provider = default.get("provider", "codex")
+    model = default.get("model")
+    defaults = default.get("auto", {})
+    auto = defaults.get(provider, False)
+    cursor = 0
+    while True:
+        options = [
+            Row("launch", "Start session", label(provider), "Open " + name + " with the options below."),
+            Row("provider", "Provider", label(provider), "Choose a client installed on this device."),
+            Row(
+                "model", "Model", model or "Client default", "Use the client default or type a model ID."
+            ),
+            Row(
+                "review",
+                "Permissions",
+                policy(provider, auto),
+                "Hub uses the selected provider's native policy.",
+            ),
+        ]
+        m = Menu(
+            [("Session options", options)],
+            name,
+            "Guarded tools" if default.get("guarded") else "Native tools",
+        )
+        m.pos = cursor
+        _, action = choose(m)
+        cursor = m.pos
+        if not action:
+            return
+        if action == "launch":
+            check_model(provider, model)
+            return provider, model, auto
+        if action == "provider":
+            names = (
+                ("codex",)
+                if "com.termux" in os.getenv("PREFIX", "")
+                else ("codex", "claude", "opencode", "grok")
+            )
+            selected = select(
+                name, "Provider", [Row(k, label(k), policy(k, defaults.get(k, False))) for k in names]
+            )
+            if selected and selected != provider:
+                provider = selected
+                model = default.get("model") if provider == default.get("provider") else None
+                auto = defaults.get(provider, False)
+        if action == "model":
+            mode = select(
+                name, "Model", [Row("default", "Client default"), Row("custom", "Enter model ID")]
+            )
+            if mode == "default":
+                model = None
+            if mode == "custom":
+                value = input(
+                    "Model ID (" + ("xai/grok-..." if provider == "grok" else "blank to keep") + ") > "
+                ).strip()
+                if value:
+                    check_model(provider, value)
+                    model = value
+        if action == "review" and provider in ("codex", "claude"):
+            mode = select(
+                name, "Permissions", [Row("manual", "Manual review"), Row("auto", "Automatic review")]
+            )
+            if mode:
+                auto = mode == "auto"
+        elif action == "review":
+            select(
+                name,
+                "Permissions",
+                [Row("back", "OpenCode client rules", "Back", "Hub uses the CLI's own permissions.")],
+            )
+
+
+def project_menu(client, name, default, saved=None):
+    project = Project(client, name)
+    if saved:
+        mode = "selected"
+        options = saved["provider"], saved["model"], saved["auto"]
+    else:
+        mode = select(
+            name,
+            "Choose how to start",
+            [
+                Row("new", "New session", "Fresh chat", "Keep all saved conversations."),
+                Row(
+                    "resume",
+                    "Resume latest",
+                    "On this device",
+                    "Match the provider, model and policy or use the synced handoff.",
+                ),
+                Row(
+                    "handoff",
+                    "Continue from handoff",
+                    "Across devices",
+                    "Start fresh using the synced direction as reference.",
+                ),
+            ],
+        )
+        if not mode:
+            return
+        options = settings(name, default)
+        if not options:
+            return
+    with project.exclusive():
+        require(
+            not project.state.get("busy"),
+            "Interrupted turn. Verify the provider stopped before using hub recover.",
+        )
+        head = project.rpc("head")
+        if head["writer"] and not head["mine"]:
+            raise Problem("In use on " + head["writer"] + ". Release it on that device first.")
+        if not project.state.get("approved"):
+            import json
+
+            print(json.dumps(project.preview(), indent=2))
+            if input("Sync eligible documents including future additions? [y/N] ").strip().lower() != "y":
+                return
+            project.accept()
+        provider, model, auto = options
+        launch = None
+        if default.get("prepare"):
+            try:
+                launch = default["prepare"](provider, project.root)
+            except (OSError, ValueError) as exc:
+                raise Problem("Provider setup failed. Check the client and guarded tools.") from exc
+        interact(
+            project,
+            provider,
+            model=model,
+            auto_review=auto,
+            resume=mode == "resume",
+            selected=saved["key"] if saved else None,
+            direction=mode == "handoff",
+            launch=launch,
+        )
+
+
+def change(client, value, action):
+    require(isinstance(value, tuple) and value[0] == "session", "Select a saved Hub session first.")
+    _, name, row = value
+    project = Project(client, name)
+    with project.exclusive():
+        marks = Bookmarks(project, row["provider"], row["model"], row["auto"])
+        if action == " ":
+            marks.update(row["key"], pin=not row["pinned"])
+        else:
+            new = input("Local session name (blank to cancel) > ").strip()
+            if new:
+                marks.update(row["key"], title=new)
+
+
+def same_choice(left, right):
+    if (
+        isinstance(left, tuple)
+        and left[0] == "session"
+        and isinstance(right, tuple)
+        and right[0] == "session"
+    ):
+        return left[1] == right[1] and left[2]["key"] == right[2]["key"]
+    return left == right
+
+
+def menu(client, local=None):
+    """Called from both the Richy harness and the standalone Hub client."""
+    from .cli import project_cmd, parser
+
+    data = {}
+    message = ""
+    last = None
+    tab = 0
+    reload = True
+    pending = None
+
+    def get_status(result):
+        try:
+            result.put((checked_status(client.call("status")), ""))
+        except (Problem, ValueError, OSError, KeyError, TypeError, RecursionError) as exc:
+            result.put(({}, str(exc) if isinstance(exc, Problem) else "Could not reach Hub."))
+
+    def build_tabs():
+        tabs = rows(client, data, local)
+        if not online:
+            for _, items in tabs:
+                items[:] = [
+                    item
+                    for item in items
+                    if item.value in ("local", "resume")
+                    or (isinstance(item.value, tuple) and item.value[0] == "window")
+                ]
+                if not pending:
+                    items.append(
+                        Row("retry", "Reconnect to Hub", "R", "Check the connection and refresh.")
+                    )
+        return tabs
+
+    def refresh():
+        nonlocal data, pending, online
+        if pending and not pending.empty():
+            data, m.message = pending.get_nowait()
+            pending = None
+            online = bool(data.get("device"))
+            prev = m.current()
+            m.tabs = build_tabs()
+            m.status = (data["device"] + "  ·  Connected") if online else "Hub offline"
+            if prev:
+                for i, r in enumerate(m.visible()):
+                    if same_choice(r.value, prev.value):
+                        m.pos = i
+
+    while True:
+        try:
+            if reload and not pending:
+                pending = queue.SimpleQueue()
+                threading.Thread(target=get_status, args=(pending,), daemon=True).start()
+                reload = False
+            online = bool(data.get("device"))
+            status = (data["device"] + "  ·  Connected") if online else "Hub offline"
+            tabs = build_tabs()
+            m = Menu(tabs, "Hub", "Connecting…" if pending else status, message, actions=True)
+            m.poll = refresh
+            m.tab = tab
+            if last is not None:
+                for i, item in enumerate(m.visible()):
+                    if same_choice(item.value, last):
+                        m.pos = i
+            action, value = choose(m)
+            message = ""
+            tab = m.tab
+            last = value
+            if action == "back":
+                return
+            if action == "r" or value == "retry":
+                reload = pending is None
+            elif action in (" ", "f2"):
+                change(client, value, action)
+            elif action == "n" or value == "new":
+                require(online, "Connect to Hub before creating a project.")
+                name = input("New project name (blank to cancel) > ").strip()
+                if name:
+                    name = slug(name)
+                    require(name not in data["projects"], "Project already exists.")
+                    project_cmd(client, parser().parse_args(["init", name]))
+                    project_menu(client, name, local or {})
+                    reload = True
+            elif action == "v":
+                require(online, "Connect to Hub before syncing the vault.")
+                if (
+                    select(
+                        "Vault",
+                        "Sync encrypted entries?",
+                        [Row("back", "Cancel"), Row("sync", "Sync vault")],
+                    )
+                    == "sync"
+                ):
+                    result = client.vault_sync()
+                    message = f"Encrypted entries synced · {len(result)}"
+            elif action == "open":
+                if value in ("local", "resume"):
+                    return value
+                if value[0] == "window":
+                    local["switch"](value[1])
+                    reload = True
+                elif value[0] == "device":
+                    message = "Recent activity indicates contact in the last 75 seconds."
+                else:
+                    project_menu(
+                        client, value[1], local or {}, value[2] if value[0] == "session" else None
+                    )
+                    reload = True
+                    last = None
+        except (Problem, OSError, ValueError) as e:
+            message = str(e) if isinstance(e, Problem) else "Operation failed. Check access and refresh."
+        except (KeyboardInterrupt, EOFError):
+            return

@@ -246,7 +246,18 @@ def main():
     parser.add_argument("--permissions", action="store_true", help="Show review choices and OpenCode rules.")
     parser.add_argument("--probe-claude-mode", action="store_true",
                    help="With --permissions, send one tool-free Claude test prompt. May use credit.")
+    hub = parser.add_mutually_exclusive_group()
+    hub.add_argument("--hub", action="store_true", help="Start interactive chats in the Hub picker.")
+    hub.add_argument("--no-hub", action="store_true", help="Restore direct chat startup.")
+    hub.add_argument("--hub-status", action="store_true", help="Show the Hub startup preference.")
     args = parser.parse_args()
+    if args.hub or args.no_hub or args.hub_status:
+        if any(v != parser.get_default(k) for k,v in vars(args).items()
+               if k not in ("hub", "no_hub", "hub_status", "non_interactive")):
+            parser.error("Run Hub launcher setup separately.")
+        import hub_launch
+        hub_launch.configure(disable=args.no_hub, status=args.hub_status)
+        return 0
     if args.probe_claude_mode and not args.permissions:
         parser.error("--probe-claude-mode requires --permissions.")
     if args.permissions:

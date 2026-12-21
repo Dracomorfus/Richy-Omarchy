@@ -13,6 +13,8 @@ mux=(tmux -L richy-agent -f "$root/_tools/tmux.conf")
     "${mux[@]}" new-session -d -s richy -n Agent -x 100 -y 30 -c "$root" -e "RICHY_ROOT=$root" ./_tools/agent 9>&-
   fi
 ) 9>"${XDG_RUNTIME_DIR:?}/richy-start.lock"
+# Load the per-checkout shortcut on the dedicated terminal server only.
+/usr/bin/python3 -B "$root/_tools/hub_launch.py" --sync-key || echo 'Hub shortcut unavailable.' >&2
 if [[ ${1:-} != --start ]]; then
   exec "${mux[@]}" attach-session -t '=richy'
 fi

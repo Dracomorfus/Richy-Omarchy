@@ -59,20 +59,38 @@ def environment(binary):
     return env
 
 
-def launch():
+def launch(picker=False):
     root = Path(__file__).resolve().parents[1]
     machine = connections.review_settings(root)
-    args = command(connections.read(root), machine=machine)
+    settings = connections.read(root)
+    action = "local"
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        import hub_launch
+        try:
+            if picker or hub_launch.config().get("enabled"):
+                action = hub_launch.browse(settings, machine)
+        except (ImportError, OSError, ValueError) as error:
+            if picker:
+                raise ValueError(str(error)) from error
+            print(f"Hub unavailable. Opening the local launcher. {error}", file=sys.stderr)
+    if not action:
+        return
+    args = command(settings, machine=machine)
     env = environment(args[0])
     if args[0] == "claude":
         args[1:1] = ["--session-id", env["RICHY_CHAT_ID"]]
     import guard
     guard.attach(args, env, machine, root)
+    if action == "resume":
+        if args[0] != "codex" or args[-1] != START:
+            raise ValueError("Cannot open this client's local session picker.")
+        # Let the native client list only workspace chats. Never guess --last.
+        args = ["codex", "resume", *args[1:-1]]
     os.execvpe(args[0], args, env)
 
 
 if __name__ == "__main__":
     try:
-        launch()
+        launch(picker=sys.argv[1:] == ["--picker"])
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(f"Cannot start Richy: {error}")

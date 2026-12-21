@@ -1,0 +1,38 @@
+name: richy-hub
+x-restricted: &restricted
+  restart: unless-stopped
+  environment: {RICHY_HUB_OPERATOR: '1'}
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 64
+  tmpfs: [/tmp]
+services:
+  keys:
+    <<: *restricted
+    build: {context: ., dockerfile: Dockerfile.hub, target: keys}
+    network_mode: none
+    volumes: [keyring:/keys, socket:/run/richy]
+    healthcheck:
+      test: ["CMD","python","-c","import pathlib; assert pathlib.Path('/run/richy/keys.sock').is_socket()"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+  hub:
+    <<: *restricted
+    build: {context: ., dockerfile: Dockerfile.hub, target: runtime}
+    depends_on:
+      keys: {condition: service_healthy}
+    ports: ["127.0.0.1:47854:8080"]
+    volumes:
+      - ${RICHY_HUB_STORAGE:-records}:/data
+      - socket:/run/richy:ro
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 4
+volumes:
+  socket:
+  keyring:
+  records:
