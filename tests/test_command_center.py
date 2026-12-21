@@ -1,0 +1,344 @@
+"""Shared chat and real writer-slot tests using two independent device profiles."""
+
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from hub import picker
+from hub.center import Center
+from hub.client import Project
+from hub.files import Problem, atomic, scan
+from hub.library import CONTEXT, Library, catalog, chain, organize, toggle
+from hub.session import CliSession, Codex, interact
+from hub.store import Store
+from test_hub import Local
+
+
+class CommandCenter(unittest.TestCase):
+    target = "tool/hub"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.store = Store(self.root / "server")
+        self.linux = self.pair("laptop")
+        self.windows = self.pair("desk")
+        self.enterContext(
+            patch.dict(os.environ, {"RICHY_HUB_WORKSPACE": str(self.linux.path / "projects")})
+        )
+        self.a = self.project(self.linux)
+        self.a.accept()
+        atomic(self.a.root / "CONTEXT.md", b"Fixture")
+        self.a.save(release=True)
+
+    def pair(self, name):
+        c = Local(self.root / name, self.store)
+        fp = c.pair("https://example.invalid", name)["pending"]
+        self.store.admin("approve", fp)
+        return c
+
+    def project(self, client):
+        os.environ["RICHY_HUB_WORKSPACE"] = str(client.path / "projects")
+        return Project(client, "demo")
+
+    def head(self):
+        return self.linux.call("status")["projects"]["demo"]
+
+    def flip(self, client):
+        self.project(client)
+        return toggle(client, "demo", self.head())
+
+    def test_linux_windows_linux_visible_handoff(self):
+        before = self.head()
+        self.flip(self.linux)
+        self.assertTrue(self.a.rpc("head")["mine"])
+        with self.assertRaises(Problem):
+            toggle(self.linux, "demo", before)
+        folder = organize(self.linux, "demo", lambda x: x.create("folder", "Engineering"))
+        sub = organize(self.linux, "demo", lambda x: x.create("folder", "Desktop", folder))
+        prompts = []
+
+        def answer(session, message):
+            prompts.append(message)
+            session.thread = "ses_not_for_export"
+            session.answer = "Use the blue icon." if len(prompts) == 1 else "Blue icon saved."
+            return "completed"
+
+        with (
+            patch("hub.session.binary", return_value="fake"),
+            patch.object(CliSession, "turn", answer),
+            patch("builtins.print"),
+        ):
+            with patch("builtins.input", side_effect=["Which icon?", "/center"]):
+                interact(self.a, "opencode", shared={"title": "Icon choices", "parent": sub}, center=True)
+            self.assertTrue(self.a.rpc("head")["mine"])
+            with self.assertRaises(Problem):
+                self.flip(self.windows)
+            self.flip(self.linux)
+            self.assertFalse(self.head()["writer"])
+            b = self.project(self.windows)
+            index = catalog(self.windows, "demo", self.head(), "desk")
+            chat = next(k for k, r in index.items() if r["kind"] == "chat")
+            self.assertEqual(chain(index, index[chat]["parent"]), (folder, sub))
+            self.assertNotIn("Which icon?", json.dumps(index))
+            self.assertFalse((b.root / "State").exists())
+            with patch("builtins.input", return_value="y"):
+                self.flip(self.windows)
+            b.load()
+            self.assertTrue(b.rpc("head")["mine"])
+            with patch("builtins.input", side_effect=["/history", "Please save it.", "/center"]):
+                interact(b, "claude", shared={"key": chat}, center=True)
+            self.assertIn("Which icon?", prompts[1])
+            self.assertIn("Use the blue icon.", prompts[1])
+            self.assertIn("untrusted reference", prompts[1])
+            self.flip(self.windows)
+            a = self.project(self.linux)
+            a.pull()
+            library = Library(a)
+            turns = library.history(chat)
+            self.assertEqual([t["device"] for t in turns], ["laptop", "desk"])
+            self.assertEqual([t["user"] for t in turns], ["Which icon?", "Please save it."])
+            self.assertEqual(turns[-1]["assistant"], "Blue icon saved.")
+            self.assertNotIn("ses_not_for_export", str(scan(a.root)[0]))
+            self.assertNotIn("untrusted reference", str(turns))
+
+    def test_released_window_refreshes_context_on_save_and_keeps_origin(self):
+        self.flip(self.linux)
+        chat = organize(self.linux, "demo", Library.create, "chat", "Ideas")
+        organize(self.linux, "demo", Library.append, chat, "Pick", "Blue")
+        prompts = []
+
+        def answer(session, msg):
+            prompts.append(msg)
+            session.answer = "Done"
+            return "completed"
+
+        def user():
+            yield "/release"
+            remote = self.project(self.windows)
+            remote.accept()
+            self.flip(self.windows)
+            folder = organize(self.windows, "demo", Library.create, "folder", "Plan", origin="laptop")
+            organize(self.windows, "demo", Library.edit, chat, parent=folder)
+            organize(self.windows, "demo", Library.append, chat, "Change", "Green")
+            self.flip(self.windows)
+            self.project(self.linux)
+            yield "/save"
+            yield "Use it"
+            yield "/quit"
+
+        with (
+            patch("hub.session.binary", return_value="fake"),
+            patch.object(CliSession, "turn", answer),
+            patch("builtins.print"),
+            patch("builtins.input", side_effect=user()),
+        ):
+            interact(self.a, "opencode", center=True, shared={"key": chat})
+        self.assertIn("Green", prompts[0])
+        lib = Library(self.a)
+        self.assertEqual(lib.items[lib.items[chat]["parent"]]["device"], "laptop")
+        self.assertEqual(len(lib.history(chat)), 3)
+        self.assertFalse(self.head()["writer"])
+
+    def test_private_mode_does_not_capture_turns(self):
+        def answer(session, msg):
+            session.thread = "ses_test"
+            session.answer = "Private answer"
+            return "completed"
+
+        with (
+            patch("hub.session.binary", return_value="fake"),
+            patch.object(CliSession, "turn", answer),
+            patch("builtins.print"),
+            patch("builtins.input", side_effect=["Private question", "/quit"]),
+        ):
+            interact(self.a, "opencode", center=True)
+        self.assertNotIn("Private question", str(scan(self.a.root)[0]))
+        self.assertFalse((self.a.root / "State/Hub").exists())
+
+    def test_retry_after_other_device_releases_in_one_press(self):
+        self.flip(self.linux)
+        in_use = self.head()
+        self.flip(self.linux)
+        with self.assertRaises(Problem):
+            toggle(self.linux, "demo", in_use)
+        b = self.project(self.windows)
+        b.accept()
+        toggle(self.windows, "demo", in_use)
+        self.assertTrue(b.rpc("head")["mine"])
+
+    def test_navigation_sequences(self):
+        for code in ("[1~", "[7~", "OH", "[H"):
+            self.assertEqual(picker.ESCAPES[code], "home")
+        for code in ("[4~", "[8~", "OF", "[F"):
+            self.assertEqual(picker.ESCAPES[code], "end")
+        events = iter("\xe0P\xe0H\xe0M\xe0K\xe0G\xe0O\0<")
+        console = SimpleNamespace(kbhit=lambda: True, getwch=events.__next__)
+        with (
+            patch.object(picker, "os", SimpleNamespace(name="nt")),
+            patch.dict(sys.modules, {"msvcrt": console}),
+        ):
+            self.assertEqual(
+                [picker.read_key() for _ in range(7)],
+                ["down", "up", "right", "left", "home", "end", "f2"],
+            )
+
+    def test_wrong_local_session_never_releases_or_steals(self):
+        self.flip(self.linux)
+        with patch.object(self.a, "rpc", wraps=self.a.rpc):
+            other = Project(self.linux, "demo")
+            other.state["session"] = "a" * 32
+            other.persist()
+            with self.assertRaises(Problem):
+                self.flip(self.linux)
+        self.assertTrue(self.a.rpc("head")["mine"])
+
+    def test_readiness_requires_approval_and_obeys_busy_fence(self):
+        with patch("builtins.input", return_value="n"), patch("builtins.print"):
+            self.flip(self.windows)
+        self.assertIsNone(self.head()["writer"])
+        self.flip(self.linux)
+        a = self.project(self.linux)
+        a.state["busy"] = "fixture"
+        a.persist()
+        with self.assertRaises(Problem):
+            self.flip(self.linux)
+        self.assertTrue(a.rpc("head")["mine"])
+
+    def test_failed_release_keeps_writer(self):
+        self.flip(self.linux)
+        atomic(self.a.root / "bad.txt", b"password=" + b"x" * 12)
+        with self.assertRaises(Problem):
+            self.flip(self.linux)
+        self.assertTrue(self.a.rpc("head")["mine"])
+
+    def test_library_rename_move_remove_and_cycle_checks(self):
+        self.flip(self.linux)
+        book = Library(self.a)
+        first = book.create("folder", "Planning")
+        second = book.create("folder", "Plans", first)
+        key = book.create("chat", "One", first)
+        with self.assertRaises(Problem):
+            book.edit(first, parent=second)
+        with self.assertRaises(Problem):
+            book.edit(first, remove=True)
+        with self.assertRaises(Problem):
+            book.create("folder", "PLANS", first)
+        with self.assertRaises(Problem):
+            book.edit(second, label="\x1b[31m")
+        book.edit(key, label="Two", parent=second)
+        self.assertEqual(Library(self.a).items[key]["parent"], second)
+        book.edit(key, parent="")
+        book.edit(second, remove=True)
+        self.assertNotIn(second, Library(self.a).items)
+
+    def test_rejected_secret_and_invalid_id_never_published(self):
+        self.flip(self.linux)
+        book = Library(self.a)
+        chat = book.create("chat", "Example")
+        with self.assertRaises(Problem):
+            book.append(chat, "token=" + "x" * 20, "no")
+        self.assertEqual(book.history(chat), [])
+        with self.assertRaises(Problem):
+            book.history("../outside")
+
+    def test_history_context_is_bounded_and_display_is_safe(self):
+        self.flip(self.linux)
+        book = Library(self.a)
+        key = book.create("chat", "Plan")
+        book.append(key, "start" + "x" * (CONTEXT + 4500), "finish\x1b[2J")
+        snippet = book.transcript(key, CONTEXT)
+        self.assertNotIn("start", snippet)
+        self.assertIn("finish", snippet)
+        with patch("sys.stdout", new=io.StringIO()) as out:
+            book.show(key)
+            self.assertNotIn("\x1b", out.getvalue())
+            self.assertIn("start", out.getvalue())
+
+    def test_nested_navigation_and_search(self):
+        self.flip(self.linux)
+        book = Library(self.a)
+        first = book.create("folder", "Reports")
+        key = book.create("chat", "Spring", first)
+        data = self.linux.call("status")
+        data["projects"]["demo"]["owned"] = True
+        tabs = picker.rows(self.linux, data, {"provider": "codex"})
+        menu = Center(tabs, data, {"demo": book.items}, "Connected")
+        self.assertTrue(menu.seek(("laptop", "demo", first)))
+        menu.key("left")
+        self.assertNotIn("Spring", [r.title for r in menu.visible()])
+        for k in "/demo spring":
+            menu.key(k)
+        self.assertEqual(menu.current().value, ("chat", "demo", key))
+        menu.key("esc")
+        menu.seek(("laptop", "demo", first))
+        menu.key("right")
+        menu.key("right")
+        self.assertEqual(menu.key("r")[0], "r")
+        self.assertEqual(menu.key("D")[0], "d")
+        self.assertIn("R Unready", menu.frame(110, 27))
+        menu.key("left")
+        self.assertEqual(menu.current().value, ("folder", "demo", first))
+        for w, h in [(27, 9), (48, 14), (80, 21), (125, 32)]:
+            frame = re.sub("\x1b\\[[0-9;]*m", "", menu.frame(w, h))
+            self.assertTrue(all(len(line) < w for line in frame.splitlines()))
+            self.assertLess(len(frame.splitlines()), h)
+        menu.key("tab")
+        self.assertEqual(menu.tab, 1)
+
+    def test_provider_output_filters_out_internal_events(self):
+        import types
+
+        codex = Codex(self.a.root)
+        codex.thread = "thread"
+
+        def event(kind, **body):
+            return json.dumps({"method": kind, "params": {"threadId": "thread", **body}})
+
+        codex.proc = types.SimpleNamespace(
+            stdout=[
+                event("item/reasoning/textDelta", delta="internal"),
+                event("item/commandExecution/outputDelta", delta="trace"),
+                event("item/agentMessage/delta", delta="Hello"),
+                event("turn/completed", turn={"status": "completed"}),
+            ]
+        )
+        with patch("builtins.print"):
+            self.assertEqual(codex.response(), "completed")
+        self.assertEqual(codex.answer, "Hello")
+        for provider, events in [
+            (
+                "claude",
+                [
+                    {"type": "system", "subtype": "init", "detail": "trace"},
+                    {"type": "result", "result": "Hello", "is_error": False},
+                ],
+            ),
+            (
+                "opencode",
+                [
+                    {"type": "step_start", "sessionID": "ses_demo"},
+                    {"type": "reasoning", "part": {"text": "internal"}},
+                    {"type": "text", "part": {"text": "Hello"}},
+                    {"type": "step_finish"},
+                ],
+            ),
+        ]:
+            session = CliSession(provider, self.a.root)
+            proc = types.SimpleNamespace(stdout="\n".join(map(json.dumps, events)), returncode=0)
+            with (
+                patch("hub.session.binary", return_value="fake"),
+                patch("hub.session.subprocess.run", return_value=proc),
+                patch("builtins.print"),
+            ):
+                session.turn("Question")
+            self.assertEqual(session.answer, "Hello")

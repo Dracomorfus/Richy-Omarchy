@@ -18,7 +18,7 @@
 
 ## Optional session picker
 
-Run `./richy setup --hub` to start new interactive chats in the [Hub picker](HUB.md). In Richy Terminal press **F9** for the picker and **F9** again to return to a running chat. An existing custom F9 binding takes precedence. Browse local chats without a server. Pair a device with your own Hub for shared projects, local session bookmarks and handoffs. Run `./richy setup --no-hub` to restore direct startup.
+Run `./richy setup --hub` to start new interactive chats in the [Hub picker](HUB.md). In Richy Terminal press **F9** for the picker and **F9** again to return to a running chat. An existing custom F9 binding takes precedence. Browse local chats without a server. Pair devices with your own Hub to organize shared chats by environment, project and folder. Press **R** to ready a project or save and release it for the other device. Run `./richy setup --no-hub` to restore direct startup.
 
 ## Get started
 

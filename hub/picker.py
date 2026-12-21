@@ -1,17 +1,18 @@
-"""Arrow-key Hub browser. Browse local metadata only until an explicit open."""
+"""Interactive Hub command center and project settings."""
 
-from dataclasses import dataclass
-from datetime import datetime
 import os
-import shutil
-import threading
 import queue
+import shutil
 import sys
+import threading
 import time
 import unicodedata
+from dataclasses import dataclass
+from datetime import datetime
 
 from .client import Project, workspace
 from .files import Problem, require, slug
+from .library import approve, status, title
 from .session import Bookmarks, check_model, interact
 
 RESET = "\033[0m"
@@ -69,7 +70,10 @@ class Menu:
         return [
             r
             for r in rows
-            if all(t in (r.title + " " + r.meta + " " + r.detail).casefold() for t in terms)
+            if all(
+                t in (r.title + " " + r.meta + " " + r.detail + " " + getattr(r, "extra", "")).casefold()
+                for t in terms
+            )
         ]
 
     def current(self):
@@ -119,6 +123,8 @@ class Menu:
 
 
 def render(menu, width, height):
+    if hasattr(menu, "frame"):
+        return menu.frame(width, height)
     width = max(1, width - 1)
     if width < 36 or height < 12:
         return fit("Enlarge terminal or press Esc", width)
@@ -233,6 +239,10 @@ ESCAPES = {
     "[F": "end",
     "OH": "home",
     "OF": "end",
+    "[1~": "home",
+    "[4~": "end",
+    "[7~": "home",
+    "[8~": "end",
     "[5~": "pgup",
     "[6~": "pgdn",
     "[Z": "backtab",
@@ -261,6 +271,7 @@ def read_key():
                 "I": "pgup",
                 "Q": "pgdn",
                 "<": "f2",
+                "\x0f": "backtab",
             }.get(msvcrt.getwch(), "unknown")
     else:
         import select
@@ -293,17 +304,30 @@ def read_key():
 
 
 def supported():
-    return (
-        sys.stdin.isatty()
-        and sys.stdout.isatty()
-        and os.getenv("TERM") != "dumb"
-        and (os.name != "nt" or os.getenv("WT_SESSION") or os.getenv("TERM"))
+    if (
+        not (sys.stdin and sys.stdout and sys.stdin.isatty() and sys.stdout.isatty())
+        or os.getenv("TERM") == "dumb"
+    ):
+        return False
+    if os.name != "nt":
+        return True
+    # Windows Terminal can inherit a legacy console mode even when WT_SESSION is set.
+    import ctypes
+    import msvcrt
+
+    handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdout.fileno()))
+    mode = ctypes.c_ulong()
+    api = ctypes.windll.kernel32
+    return bool(
+        api.GetConsoleMode(handle, ctypes.byref(mode))
+        and (mode.value & 4 or api.SetConsoleMode(handle, mode.value | 4))
     )
 
 
 def choose(menu):
     if os.name != "nt":
-        import termios, tty
+        import termios
+        import tty
 
         fd = sys.stdin.fileno()
         old = termios.tcgetattr(fd)
@@ -582,17 +606,28 @@ def settings(name, default):
             )
 
 
-def project_menu(client, name, default, saved=None):
+def project_menu(client, name, default, saved=None, shared=None):
     project = Project(client, name)
     if saved:
         mode = "selected"
         options = saved["provider"], saved["model"], saved["auto"]
+    elif shared:
+        mode = "shared"
+        options = settings(name, default)
+        if not options:
+            return
     else:
         mode = select(
             name,
             "Choose how to start",
             [
-                Row("new", "New session", "Fresh chat", "Keep all saved conversations."),
+                Row(
+                    "shared",
+                    "New shared chat",
+                    "All paired devices",
+                    "Share visible turns with this project on save or release.",
+                ),
+                Row("new", "Device-only chat", "Local history", "Sync project documents only."),
                 Row(
                     "resume",
                     "Resume latest",
@@ -609,24 +644,20 @@ def project_menu(client, name, default, saved=None):
         )
         if not mode:
             return
+        if mode == "shared":
+            label = input(
+                "Shared chat title · visible turns go to all paired devices (blank cancels) > "
+            ).strip()
+            if not label:
+                return
+            shared = {"title": title(label)}
         options = settings(name, default)
         if not options:
             return
     with project.exclusive():
-        require(
-            not project.state.get("busy"),
-            "Interrupted turn. Verify the provider stopped before using hub recover.",
-        )
-        head = project.rpc("head")
-        if head["writer"] and not head["mine"]:
-            raise Problem("In use on " + head["writer"] + ". Release it on that device first.")
-        if not project.state.get("approved"):
-            import json
-
-            print(json.dumps(project.preview(), indent=2))
-            if input("Sync eligible documents including future additions? [y/N] ").strip().lower() != "y":
-                return
-            project.accept()
+        status(project)
+        if not approve(project):
+            return
         provider, model, auto = options
         launch = None
         if default.get("prepare"):
@@ -643,6 +674,8 @@ def project_menu(client, name, default, saved=None):
             selected=saved["key"] if saved else None,
             direction=mode == "handoff",
             launch=launch,
+            shared=shared,
+            center=True,
         )
 
 
@@ -672,25 +705,45 @@ def same_choice(left, right):
 
 
 def menu(client, local=None):
-    """Called from both the Richy harness and the standalone Hub client."""
-    from .cli import project_cmd, parser
+    """The tree is rebuilt from project revisions and never claims while browsing."""
+    from .center import Center, destination, project_name
+    from .cli import parser, project_cmd
+    from .files import read
+    from .library import Library, catalog, organize, toggle
 
-    data = {}
+    data, books = {}, {}
+    closed = set()
     message = ""
     last = None
+    route = None
     tab = 0
     reload = True
     pending = None
 
     def get_status(result):
         try:
-            result.put((checked_status(client.call("status")), ""))
+            snapshot = checked_status(client.call("status"))
         except (Problem, ValueError, OSError, KeyError, TypeError, RecursionError) as exc:
-            result.put(({}, str(exc) if isinstance(exc, Problem) else "Could not reach Hub."))
+            result.put(({}, {}, str(exc) if isinstance(exc, Problem) else "Could not reach Hub."))
+            return
+        indexes = {}
+        errors = 0
+        for name, head in snapshot["projects"].items():
+            try:
+                if head.get("writer") == snapshot["device"]:
+                    state = read(client.path / "local" / name / "state.json", {})
+                    if state.get("session"):
+                        head["owned"] = client.call("head", project=name, session=state["session"])[
+                            "mine"
+                        ]
+                indexes[name] = catalog(client, name, head, snapshot["device"])
+            except (Problem, KeyError, AttributeError, TypeError, ValueError, OSError, RecursionError):
+                errors += 1
+        result.put((snapshot, indexes, "Some chat folders could not load. G retries." if errors else ""))
 
     def build_tabs():
         tabs = rows(client, data, local)
-        if not online:
+        if not data:
             for _, items in tabs:
                 items[:] = [
                     item
@@ -704,19 +757,25 @@ def menu(client, local=None):
                     )
         return tabs
 
+    def focus(value, path):
+        if m.tab == 0 and path and m.seek(path):
+            return
+        for i, row in enumerate(m.visible()):
+            if same_choice(row.value, value):
+                m.pos = i
+                return
+
     def refresh():
-        nonlocal data, pending, online
+        nonlocal data, books, pending
         if pending and not pending.empty():
-            data, m.message = pending.get_nowait()
-            pending = None
-            online = bool(data.get("device"))
             prev = m.current()
-            m.tabs = build_tabs()
-            m.status = (data["device"] + "  ·  Connected") if online else "Hub offline"
+            data, books, warning = pending.get_nowait()
+            pending = None
+            m.update(build_tabs(), data, books)
+            m.status = data["device"] + "  ·  Connected" if data else "Hub offline"
+            m.message = warning or m.message
             if prev:
-                for i, r in enumerate(m.visible()):
-                    if same_choice(r.value, prev.value):
-                        m.pos = i
+                focus(prev.value, getattr(prev, "path", None))
 
     while True:
         try:
@@ -724,29 +783,107 @@ def menu(client, local=None):
                 pending = queue.SimpleQueue()
                 threading.Thread(target=get_status, args=(pending,), daemon=True).start()
                 reload = False
-            online = bool(data.get("device"))
-            status = (data["device"] + "  ·  Connected") if online else "Hub offline"
-            tabs = build_tabs()
-            m = Menu(tabs, "Hub", "Connecting…" if pending else status, message, actions=True)
+            status = data["device"] + "  ·  Connected" if data else "Hub offline"
+            m = Center(build_tabs(), data, books, "Connecting…" if pending else status, message, closed)
             m.poll = refresh
             m.tab = tab
-            if last is not None:
-                for i, item in enumerate(m.visible()):
-                    if same_choice(item.value, last):
-                        m.pos = i
+            focus(last, route)
             action, value = choose(m)
             message = ""
             tab = m.tab
             last = value
+            route = getattr(m.current(), "path", None)
+            project = project_name(value)
+            origin = route[0] if route and route[0] != data.get("device") else None
+            kind = value[0] if isinstance(value, tuple) else ""
             if action == "back":
                 return
-            if action == "r" or value == "retry":
+            if action == "g" or value == "retry" or (action == "r" and not project):
                 reload = pending is None
+            elif action == "r":
+                require(pending is None, "Wait for the refresh to finish.")
+                reload = True
+                message = toggle(client, project, data["projects"].get(project, {}))
+            elif action in ("f", "m", "d") or (action == "f2" and kind in ("folder", "chat")):
+                require(project, "Select a project, folder or chat first.")
+                require(pending is None, "Wait for the refresh to finish.")
+                require(
+                    data["projects"].get(project, {}).get("owned"), "Press R to ready this project first."
+                )
+                items = books.get(project, {})
+                key = value[2] if kind in ("folder", "chat") else None
+                if action == "f":
+                    name = input("Shared folder name (blank cancels) > ").strip()
+                    if not name:
+                        continue
+                    parent = key if kind == "folder" else items[key]["parent"] if key else ""
+                    organize(client, project, Library.create, "folder", name, parent, origin)
+                    if route:
+                        closed.discard(route)
+                elif action == "f2":
+                    name = input("Shared name (blank cancels) > ").strip()
+                    if not name:
+                        continue
+                    organize(client, project, Library.edit, key, label=name)
+                elif action == "m":
+                    require(key, "Choose a shared chat or folder to move.")
+                    target = destination(items, value, select)
+                    if not target:
+                        continue
+                    organize(
+                        client,
+                        project,
+                        Library.edit,
+                        key,
+                        parent="" if target == "root" else target,
+                    )
+                    closed.clear()
+                else:
+                    require(kind == "folder", "Choose an empty folder to remove.")
+                    if (
+                        select(
+                            "Folder",
+                            "Remove empty folder?",
+                            [Row("cancel", "Cancel"), Row("remove", "Remove")],
+                        )
+                        != "remove"
+                    ):
+                        continue
+                    organize(client, project, Library.edit, key, remove=True)
+                    route = route[:-1] if route else None
+                message = "Saved here · R saves and releases to other devices"
+                reload = True
+            elif action in ("c", "s"):
+                require(project, "Choose a project or folder first.")
+                require(
+                    action != "s" or kind == "session", "Select a device-only chat to share future turns."
+                )
+                parent = (
+                    value[2]
+                    if kind == "folder"
+                    else books[project][value[2]]["parent"]
+                    if kind == "chat"
+                    else ""
+                )
+                label = input(
+                    "Shared chat title · visible turns go to all paired devices (blank cancels) > "
+                ).strip()
+                if label:
+                    project_menu(
+                        client,
+                        project,
+                        local or {},
+                        value[2] if action == "s" else None,
+                        shared={"title": title(label), "parent": parent, "origin": origin},
+                    )
+                    if route:
+                        closed.discard(route)
+                    reload = True
             elif action in (" ", "f2"):
                 change(client, value, action)
             elif action == "n" or value == "new":
-                require(online, "Connect to Hub before creating a project.")
-                name = input("New project name (blank to cancel) > ").strip()
+                require(data, "Connect to Hub before creating a project.")
+                name = input("New project name (blank cancels) > ").strip()
                 if name:
                     name = slug(name)
                     require(name not in data["projects"], "Project already exists.")
@@ -754,7 +891,7 @@ def menu(client, local=None):
                     project_menu(client, name, local or {})
                     reload = True
             elif action == "v":
-                require(online, "Connect to Hub before syncing the vault.")
+                require(data, "Connect to Hub before syncing the vault.")
                 if (
                     select(
                         "Vault",
@@ -768,18 +905,20 @@ def menu(client, local=None):
             elif action == "open":
                 if value in ("local", "resume"):
                     return value
-                if value[0] == "window":
+                if kind == "window":
                     local["switch"](value[1])
                     reload = True
-                elif value[0] == "device":
+                elif kind == "device":
                     message = "Recent activity indicates contact in the last 75 seconds."
-                else:
-                    project_menu(
-                        client, value[1], local or {}, value[2] if value[0] == "session" else None
-                    )
+                elif kind == "chat":
+                    project_menu(client, project, local or {}, shared={"key": value[2]})
                     reload = True
-                    last = None
-        except (Problem, OSError, ValueError) as e:
-            message = str(e) if isinstance(e, Problem) else "Operation failed. Check access and refresh."
+                elif project:
+                    project_menu(client, project, local or {}, value[2] if kind == "session" else None)
+                    reload = True
+        except (Problem, OSError, ValueError, KeyError) as exc:
+            message = (
+                str(exc) if isinstance(exc, Problem) else "Operation failed. Check access and refresh."
+            )
         except (KeyboardInterrupt, EOFError):
             return
