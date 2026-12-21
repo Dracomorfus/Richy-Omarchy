@@ -1,5 +1,6 @@
 name: richy-hub
 x-restricted: &restricted
+  init: true
   restart: unless-stopped
   environment: {RICHY_HUB_OPERATOR: '1'}
   read_only: true
