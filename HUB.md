@@ -41,6 +41,14 @@ Use the coordinator's HTTPS origin and a distinct device name. The example hostn
 
 Choose **Projects** and press **N**. Review the eligible documents before enabling sync. Cancelling setup leaves a local draft. A new project first appears on the server when claimed. Choose a fresh chat, the latest matching chat or a handoff. Sign in to your chosen provider locally. Use **Session options** for the model and review setting. Automatic review is optional for Codex and Claude. OpenCode and Grok use OpenCode rules. Grok requires a connected `xai/grok-...` model.
 
+## Find or create a project
+
+Open the Hub command center and use **Tab** to select **Projects**. This list includes local drafts and projects with no chats. Type **/** and part of the name, then press **Esc** to keep the match selected. Press **→** to find that project under **Chats** on this device. Shared chats from another device appear under the device where they started.
+
+- **N** creates a local draft and selects it. For example, `Blue Sky` becomes `blue-sky`. Entering the name again selects the existing project.
+- **R** on a draft or available project gives this device permission to edit it. Review the sync prompt on first use. **Ready here** means this device has the project's only writer slot. **R** again saves and releases it. A project can be ready with no chats.
+- **C** creates a shared chat. Confirm the title and approve sync if prompted. This readies the project if available and selects the empty chat. Press **Enter** to choose a provider and start. The title is saved even if you send nothing.
+
 ## Pick up a chat on another device
 
 **Getting back to the tree**
@@ -48,7 +56,7 @@ Choose **Projects** and press **N**. Review the eligible documents before enabli
 At an empty chat prompt press **Esc** or any arrow. The command center returns with the project still ready. While typing, **← →** move the cursor and **Esc** clears the draft. Press **Esc** again to return. **Esc** also cancels a name field. To save and release the project, select it in the tree and press **R**.
 
 1. Under **Chats**, select a project and press **R** to claim the writer slot. Review the project before approving sync. Browsing alone leaves it available.
-2. Press **F** to make a folder. Select it and press **F** again for a subfolder, or **C** for a shared chat. Choose your provider, model and approval policy. The first completed exchange creates the chat entry.
+2. Press **F** to make a folder. Select it and press **F** again for a subfolder, or **C** for a shared chat. Press **Enter** on the chat to choose your provider, model and approval policy. Only completed exchanges add messages to the shared history.
 3. When the reply finishes, press **Esc** at the empty prompt or type `/center`. Select the project, a folder or a chat in that project and press **R** to save and release. Wait for the release message. A failed save or interrupted turn needs attention on the original device.
 4. On the other device press **G** to refresh. Expand the originating environment, project and folder. Select the same chat, press **R** to ready the project and **Enter** to continue. Use `/history` for all saved turns. The new provider receives the most recent 32,000 characters as reference with your first message.
 

@@ -57,6 +57,136 @@ class CommandCenter(unittest.TestCase):
         self.project(client)
         return toggle(client, "demo", self.head())
 
+    def run_center(self, press, *answers):
+        with (
+            patch("hub.picker.threading.Thread.start", lambda thread: thread.run()),
+            patch.object(picker, "choose", side_effect=press),
+            patch.object(picker, "read_line", side_effect=answers),
+            patch("builtins.print"),
+        ):
+            picker.menu(self.linux, {"provider": "codex"})
+
+    def test_project_with_spaces_selects_draft_then_ready_project(self):
+        keys = iter(["N", "N", "R", "q"])
+
+        def press(menu):
+            menu.poll()
+            key = next(keys)
+            if key == "N" and menu.tab == 0:
+                menu.key("tab")
+                menu.key("tab")
+            else:
+                self.assertEqual(menu.tab, 1)
+                self.assertEqual(menu.current().value, ("project", "blue-sky"))
+                if key != "q":
+                    self.assertNotIn("blue-sky", self.linux.call("status")["projects"])
+                    self.assertIn("Local", menu.current().meta)
+                else:
+                    self.assertIn("Ready here", menu.current().meta)
+                    self.assertIn("R Unready", menu.frame(80, 22))
+            return menu.key(key)
+
+        self.run_center(press, "Blue   Sky", "Blue Sky", "y")
+        self.assertTrue(Project(self.linux, "blue-sky").rpc("head")["mine"])
+
+    def test_chat_title_persists_before_first_turn_and_is_selected(self):
+        self.flip(self.linux)
+        first = True
+
+        def press(menu):
+            nonlocal first
+            if not isinstance(menu, Center):
+                return "back", None
+            menu.poll()
+            if first:
+                first = False
+                menu.key("tab")
+                self.assertEqual(menu.current().value, ("project", "demo"))
+                return menu.key("C")
+            self.assertEqual(menu.current().title, "Empty chat")
+            self.assertEqual(menu.current().value[0], "chat")
+            self.assertEqual(menu.tab, 0)
+            return menu.key("q")
+
+        with patch.object(Codex, "turn", side_effect=AssertionError("Unexpected request")):
+            self.run_center(press, "Empty chat")
+        book = Library(self.a)
+        (key,) = book.items
+        self.assertEqual(book.history(key), [])
+        self.assertTrue(self.a.rpc("head")["mine"])
+        self.flip(self.linux)
+        self.project(self.windows)
+        item = catalog(self.windows, "demo", self.head(), "desk")[key]
+        self.assertEqual((item["title"], item["turns"]), ("Empty chat", 0))
+
+    def test_project_search_escape_preserves_result_for_actions(self):
+        from hub.cli import parser, project_cmd
+
+        project_cmd(self.linux, parser().parse_args(["init", "blue-sky"]))
+        data = self.linux.call("status")
+        menu = Center(picker.rows(self.linux, data, None), data, {}, "Connected")
+        menu.key("tab")
+        for k in "/blue sky":
+            menu.key(k)
+        menu.key("esc")
+        self.assertEqual(menu.key("C"), ("c", ("project", "blue-sky")))
+        menu.closed.add(("laptop",))
+        menu.key("right")
+        self.assertEqual(menu.tab, 0)
+        self.assertEqual(menu.current().path, ("laptop", "blue-sky"))
+
+    def test_declined_sync_never_creates_chat_or_takes_writer(self):
+        self.a.state.pop("approved")
+        self.a.persist()
+        keys = iter(["C", "q"])
+
+        def press(menu):
+            if not isinstance(menu, Center):
+                return "back", None
+            menu.poll()
+            menu.seek(("laptop", "demo"))
+            return menu.key(next(keys))
+
+        self.run_center(press, "No chat", "n")
+        self.assertIsNone(self.head()["writer"])
+        self.assertFalse(Library(self.a).items)
+
+    def test_new_chat_via_project_menu_claims_only_after_confirmation(self):
+        with (
+            patch.object(picker, "select", return_value="shared"),
+            patch.object(picker, "read_line", side_effect=["", "First chat"]),
+            patch.object(picker, "interact", side_effect=AssertionError("Opened provider")),
+        ):
+            self.assertIsNone(picker.project_menu(self.linux, "demo", {}))
+            self.assertIsNone(self.head()["writer"])
+            key, items, head = picker.project_menu(self.linux, "demo", {})
+        self.assertTrue(head["mine"])
+        self.assertEqual(items[key]["turns"], 0)
+        self.assertEqual(Library(self.a).history(key), [])
+        self.project(self.windows)
+        with patch.object(picker, "read_line", return_value="Second"), self.assertRaises(Problem):
+            picker.create_chat(Project(self.windows, "demo"))
+        self.assertTrue(self.a.rpc("head")["mine"])
+
+    def test_new_chat_in_collapsed_folder_reveals_its_full_path(self):
+        self.flip(self.linux)
+        folder = organize(self.linux, "demo", Library.create, "folder", "Reports")
+        path = ("laptop", "demo", folder)
+        keys = iter(["C", "q"])
+
+        def press(menu):
+            menu.poll()
+            key = next(keys)
+            if key == "C":
+                self.assertTrue(menu.seek(path))
+                menu.key("left")
+            else:
+                self.assertEqual(menu.current().path[:-1], path)
+                self.assertEqual(menu.current().title, "First report")
+            return menu.key(key)
+
+        self.run_center(press, "First report")
+
     def test_linux_windows_linux_visible_handoff(self):
         before = self.head()
         self.flip(self.linux)

@@ -73,7 +73,7 @@ def tree(tabs, data, books):
                     ("project", key),
                     key,
                     project.meta,
-                    "Enter starts a chat. Right opens folders.",
+                    "C creates a shared chat. Right opens folders. Enter shows more options.",
                     path=path,
                     project=key,
                     branch=True,
@@ -151,10 +151,26 @@ class Center(Menu):
 
     def key(self, key):
         node = self.current()
+        if key == "esc" and (self.search or self.query):
+            super().key(key)
+            if node:
+                if not self.tab and node.path:
+                    self.closed.difference_update(node.path[:i] for i in range(1, len(node.path)))
+                self.pos = self.visible().index(node)
+            return
         if not self.search and len(key) == 1:
             key = key.lower()
             if key in ("f", "m", "d", "c", "g", "s"):
                 return key, node.value if node else None
+        if self.tab == 1 and node and key == "right" and project_name(node.value):
+            path = (self.data["device"], project_name(node.value))
+            self.tab = 0
+            self.search = False
+            self.query = ""
+            self.closed.discard(path[:1])
+            self.closed.discard(path)
+            self.seek(path)
+            return
         if not self.tab and node:
             if key == "esc" and not self.search and not self.query and len(node.path) > 1:
                 self.seek(node.path[:-1])
@@ -194,7 +210,10 @@ class Center(Menu):
         if name:
             head = self.data.get("projects", {}).get(name, {})
             writer = head.get("writer")
-            state = "Ready here" if head.get("owned") else "In use on " + writer if writer else "Unready"
+            state = (
+                "Ready here" if head.get("owned") else "In use on " + writer if writer
+                else "Available" if head else "Local draft"
+            )
             lines += ["", "Project   " + name, "Writer    " + state]
             if head:
                 lines += ["Revision  " + str(head["rev"])]
@@ -205,6 +224,8 @@ class Center(Menu):
                 else "R  Retry when available"
                 if writer
                 else "R  Ready this project",
+                "C  New shared chat",
+                "One device can edit this project at a time.",
             ]
         lines += ["", node.detail]
         if isinstance(node.value, tuple):
@@ -289,13 +310,16 @@ class Center(Menu):
         if project_name(value):
             head = self.data.get("projects", {}).get(project_name(value), {})
             hint = "R Unready" if head.get("owned") else "R Retry" if head.get("writer") else "R Ready"
-            hint += "   C Chat   F Folder   G Refresh"
+            hint += "   C New chat"
+            if self.tab == 1:
+                hint += "   → Chats"
+            hint += "   F Folder   N Project   G Refresh"
             if kind in ("chat", "folder"):
                 hint += "   M Move   F2 Rename" + ("   D Remove empty" if kind == "folder" else "")
             if kind == "session":
                 hint += "   S Share future   Space Pin   F2 Rename"
         if self.search:
-            hint = "Type to filter   Enter Open   Esc Clear"
+            hint = "Esc Select match   Enter Open   ↑↓ Move" if node else "Esc Clear search"
         if self.status == "Hub offline":
             hint = "R Retry   / Search   Q Close"
         line(GOLD + fit(" " + (self.message or (node.detail if node else "")), w))

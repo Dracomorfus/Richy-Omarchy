@@ -13,7 +13,7 @@ from datetime import datetime
 
 from .client import Project, workspace
 from .files import Problem, require, slug
-from .library import approve, status, title
+from .library import Library, approve, chain, status, title
 from .session import Bookmarks, check_model, interact
 
 RESET = "\033[0m"
@@ -585,12 +585,12 @@ def rows(client, data, local):
         if slug(name) != name:
             continue
         writer = head.get("writer")
-        state = ("In use · " + writer) if writer else "Available"
+        state = "Ready here" if head.get("owned") else "In use · " + writer if writer else "Available"
         item = Row(
             ("project", name),
             "Open " + name,
-            f"r{head['rev']}  ·  {state}",
-            "Hub project   /   New session, latest chat or synced handoff",
+            f"{state}  ·  r{head['rev']}",
+            "Right shows this project under Chats. Enter opens more options.",
         )
         projects.append(item)
         if (
@@ -639,8 +639,8 @@ def rows(client, data, local):
                 Row(
                     ("project", name),
                     "Open " + name,
-                    "Local only",
-                    "Continue setup on this device. Sync requires project approval.",
+                    "Local draft",
+                    "R reviews sync and readies this project. C creates a shared chat.",
                 )
             )
     recent.sort(key=lambda r: r[:2], reverse=True)
@@ -744,7 +744,31 @@ def settings(name, default):
             )
 
 
-def project_menu(client, name, default, saved=None, shared=None):
+def create_chat(project, parent="", origin=None):
+    """Save a confirmed title under the writer lock, before opening a provider."""
+    label = read_line(
+        "New shared chat · Enter readies the project and saves this title. "
+        "Title and visible turns sync to paired devices on save or release. Esc cancels > "
+    ).strip()
+    if not label:
+        return
+    label = title(label)
+    with project.exclusive():
+        previous = status(project)
+        if not approve(project, read_line):
+            return
+        head = project.acquire()
+        try:
+            book = Library(project)
+            key = book.create("chat", label, parent, origin)
+        except (Problem, OSError, ValueError):
+            if not previous["mine"]:
+                project.drop()
+            raise
+        return key, book.items, head
+
+
+def project_menu(client, name, default, saved=None, shared=None, *, origin=None):
     project = Project(client, name)
     if saved:
         mode = "selected"
@@ -783,12 +807,7 @@ def project_menu(client, name, default, saved=None, shared=None):
         if not mode:
             return
         if mode == "shared":
-            label = read_line(
-                "Shared chat title · visible turns go to all paired devices (blank cancels) > "
-            ).strip()
-            if not label:
-                return
-            shared = {"title": title(label)}
+            return create_chat(project, origin=origin)
         options = settings(name, default)
         if not options:
             return
@@ -848,7 +867,7 @@ def menu(client, local=None):
     from .center import Center, destination, project_name
     from .cli import parser, project_cmd
     from .files import read
-    from .library import Library, catalog, organize, toggle
+    from .library import catalog, organize, toggle
 
     waiting = "Wait for the refresh to finish."
     data, books = {}, {}
@@ -905,6 +924,18 @@ def menu(client, local=None):
                 m.pos = i
                 return
 
+    def show_chat(project, created):
+        nonlocal tab, last, route, message
+        key, items, head = created
+        books[project] = items
+        data["projects"][project] = dict(head, owned=head["mine"])
+        item = items[key]
+        tab = 0
+        last = ("chat", project, key)
+        route = (item["device"], project, *chain(items, item["parent"]), key)
+        closed.difference_update(route[:i] for i in range(1, len(route)))
+        message = "Chat created · Enter to open · R saves and releases the project"
+
     def refresh():
         nonlocal data, books, pending
         if pending and not pending.empty():
@@ -938,6 +969,10 @@ def menu(client, local=None):
             kind = value[0] if isinstance(value, tuple) else ""
             if action == "back":
                 return
+            if pending and action in ("c", "s", "open") and project:
+                refresh()
+                require(pending is None, waiting)
+                require(data, "Hub offline. Press R to reconnect.")
             if action == "g" or value == "retry" or (action == "r" and not project):
                 reload = pending is None
             elif action == "r":
@@ -1011,31 +1046,35 @@ def menu(client, local=None):
                     if kind == "chat"
                     else ""
                 )
-                label = read_line(
-                    "Shared chat title · visible turns go to all paired devices (blank cancels) > "
-                ).strip()
-                if label:
-                    project_menu(
-                        client,
-                        project,
-                        local or {},
-                        value[2] if action == "s" else None,
-                        shared={"title": title(label), "parent": parent, "origin": origin},
-                    )
-                    if route:
-                        closed.discard(route)
-                    reload = True
+                if action == "c":
+                    created = create_chat(Project(client, project), parent, origin)
+                    if created:
+                        show_chat(project, created)
+                else:
+                    label = read_line(
+                        "Shared chat title · visible turns go to all paired devices (blank cancels) > "
+                    ).strip()
+                    if label:
+                        project_menu(
+                            client, project, local or {}, value[2],
+                            shared={"title": title(label), "parent": parent, "origin": origin},
+                        )
+                        reload = True
             elif action in (" ", "f2"):
                 change(client, value, action)
             elif action == "n" or value == "new":
+                refresh()
                 require(data, "Connect to Hub before creating a project.")
-                name = read_line("New project name (blank cancels) > ").strip()
+                name = read_line("New project name · spaces become hyphens · Esc cancels > ").strip()
                 if name:
-                    name = slug(name)
-                    require(name not in data["projects"], "Project already exists.")
-                    project_cmd(client, parser().parse_args(["init", name]))
-                    project_menu(client, name, local or {})
-                    reload = True
+                    name = slug("-".join(name.split()))
+                    target = ("project", name)
+                    if any(row.value == target for row in m.tabs[1][1]):
+                        message = f"{name} already exists · selected"
+                    else:
+                        project_cmd(client, parser().parse_args(["init", name]))
+                        message = f"Created {name} · R ready · C new shared chat"
+                    tab, last, route = 1, target, None
             elif action == "v":
                 require(data, "Connect to Hub before syncing the vault.")
                 if (
@@ -1060,8 +1099,13 @@ def menu(client, local=None):
                     project_menu(client, project, local or {}, shared={"key": value[2]})
                     reload = True
                 elif project:
-                    project_menu(client, project, local or {}, value[2] if kind == "session" else None)
-                    reload = True
+                    created = project_menu(
+                        client, project, local or {}, value[2] if kind == "session" else None, origin=origin
+                    )
+                    if created:
+                        show_chat(project, created)
+                    else:
+                        reload = True
         except (Problem, OSError, ValueError, KeyError) as exc:
             message = (
                 str(exc) if isinstance(exc, Problem) else "Operation failed. Check access and refresh."
