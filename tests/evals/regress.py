@@ -30,7 +30,7 @@ DESKTOP = {"agent", "terminal", "dictate"}
 HELPERS = {"hub_launch", "bridge", "guard", "updater", "vm", "backup", "attention", "dictate", "launcher_check", "task_state", "terminal_width",
            "workers", "worker_claims", "worker_linear", "worker_run", "worker_github",
            "integrations", "development", "harness", "provider_review", "setup", "connections", "install_desktop", "desktop_options", "voice_setup", "improve", "project_board"}
-MODULES = {"test_command_center": "hub", "test_hub": "hub", "test_hub_launch": "hub", "test_hub_stress": "hub", "test_bridge": "bridge", "test_update": "update", "test_vm": "vm", "test_backup": "backup",
+MODULES = {"test_hub_checks": "hub", "test_command_center": "hub", "test_hub": "hub", "test_hub_launch": "hub", "test_hub_stress": "hub", "test_bridge": "bridge", "test_update": "update", "test_vm": "vm", "test_backup": "backup",
            "test_use_workflow": "test-use", "test_phone": "phone", "test_windows": "windows", "test_by_use": "test-use", "test_terminal_width": "terminal-width",
            "test_launcher_check": "check-launcher", "test_task_state": "state",
            "test_worker_claims": "workers", "test_worker_run": "workers",

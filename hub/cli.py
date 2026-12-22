@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from . import diagnostics
 from .client import Client, Project, workspace
 from .files import Problem, atomic, require, safe_dest, slug
 from .session import interact, binary
@@ -14,6 +15,7 @@ from .session import interact, binary
 def parser():
     cmd = argparse.ArgumentParser(prog="richy hub", description=__doc__)
     sub = cmd.add_subparsers(dest="action")
+    diagnostics.commands(sub)
     sub.add_parser("menu").add_argument("--plain", action="store_true", help="Use the numbered menu")
     for op in ("serve", "keys", "status", "devices", "providers"):
         sub.add_parser(op)
@@ -197,6 +199,8 @@ def menu(client, prepare=None):
 
 def run(args, prepare=None):
     op = args.action
+    if op in ("check", "kit", "doctor", "handoff", "audit"):
+        return diagnostics.run(args)
     if op in ("serve", "keys", "devices", "approve", "revoke"):
         from .server import keys, serve
         from .store import Store

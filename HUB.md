@@ -88,3 +88,22 @@ docker compose exec -T hub python -m hub revoke FINGERPRINT
 ```
 
 Release projects before retiring a device. Keep persistent volumes when stopping the containers. Avoid running two coordinators on one records volume. Run `./richy hub --help` for manual project operations and optional vault commands.
+
+## Check a device or a project
+
+Run these commands from your Richy checkout. Replace `example` with an existing local project. Save and release on the first device before checking a handoff. Pull on the next device and repeat the check there.
+
+| Command | What it checks |
+|---|---|
+| `./richy hub doctor` | Checks name resolution, a local route, the configured Hub port, then the authenticated status response. Only the paired Hub is contacted. |
+| `./richy hub handoff example` | Checks for pending work and an active writer, compares the saved revision and file hashes, then checks the chat inventory. It never claims, releases, pulls or retries a save. |
+| `./richy hub audit example` | Compares local chat counts with saved histories and flags unindexed logs and possible duplicates without printing messages. A duplicate means the same timestamp, prompt and reply. Review before changing any records. |
+| `./richy hub audit example --export --confirm` | After review, prints only the topic, UTC date and total number of saved exchanges. Nothing is uploaded. |
+
+A pull checks incoming and local document names together before writing. Resolve case conflicts and unsafe paths on the originating device. An empty message or terminal control sequence cannot be appended through the chat library. If an index and a history disagree, preserve both copies and reconcile them before adding turns.
+
+### Offline checks
+
+`./richy hub check connection --example` prints a sample JSON record. Send one JSON object up to 64 KiB to `./richy hub check connection` on standard input. Use `--template` for a Markdown checklist. Replace `connection` with `navigation`, `handoff`, `chats`, `paths` or `privacy` for other checks.
+
+`./richy hub kit connection connection-check` creates a new folder with a checklist, an example, instructions and a stand-alone Python check. Choose a new directory outside your shared projects. Run `Tools/check.py` with a JSON record on standard input. Exit zero means the observations passed. Check the real device before relying on a sample result. The privacy check validates aggregate field names and review status. It cannot inspect arbitrary content for sensitive values.

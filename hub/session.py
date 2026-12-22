@@ -10,6 +10,7 @@ import threading
 import time
 from uuid import uuid4
 
+from .checks import submission
 from .files import (
     Problem,
     atomic,
@@ -523,7 +524,7 @@ def interact(
                         break
                     continue
                 cmd = raw.strip()
-                if not cmd:
+                if not submission(raw, action="submit", focus="composer"):
                     continue
                 if cmd == "/quit":
                     break

@@ -206,6 +206,9 @@ class Project:
         remote = self.rpc("fetch", rev=rev)["files"]
         validate_manifest(remote)
         local = manifest(scan(self.root)[0])
+        # Check the combined namespace before the first download or write.
+        # Each side alone may be portable even when their folder names collide.
+        validate_manifest({**local, **remote})
         previous = self.state["files"]
         incoming = {}
         for k, row in remote.items():

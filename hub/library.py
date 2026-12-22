@@ -7,6 +7,7 @@ import re
 import secrets
 
 from .client import Project, workspace
+from .checks import submission
 from .files import (
     Problem,
     atomic,
@@ -237,6 +238,8 @@ class Library:
             ),
             "Invalid shared chat history.",
         )
+        require(len(data) == self.items[key]["turns"],
+                "Chat index and history differ. Reconcile before continuing.")
         return data
 
     def append(self, key, user, assistant):
@@ -244,6 +247,7 @@ class Library:
             isinstance(user, str) and isinstance(assistant, str) and assistant.strip(),
             "No visible answer to share. The turn stayed local.",
         )
+        require(submission(user, action="submit", focus="composer"), "Invalid chat input.")
         history = self.history(key)
         history.append(
             dict(
