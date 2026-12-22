@@ -12,7 +12,50 @@ import connections
 ROOT = Path(__file__).resolve().parents[1]
 KEY = 'exec /usr/bin/python3 -B "$RICHY_ROOT/_tools/hub_launch.py" --toggle'
 NORMAL = " F8  Speak   |   Enter  Send "
-WITH_HUB = " F9  Hub   |   F8  Speak   |   Enter  Send "
+OLD_WITH_HUB = " F9  Hub   |   F8  Speak   |   Enter  Send "
+# The status line is per client. A drop-down can share a wider pane with another terminal.
+WIDTH = "#{?client_width,#{client_width},#{window_width}}"
+WITH_HUB = (
+    "#{?#{e|>=|:" + WIDTH + ",52}, F9 Hub  |  F8 Speak  |  Enter Send ,"
+    "#{?#{e|>=|:" + WIDTH + ",38}, F9 Hub  |  F8 Speak , F9 Hub }}"
+)
+RIGHT_NOTE = "Richy: hide Codex Command Center from an empty prompt"
+
+
+def right_condition():
+    # Codex already handles Right in the session list and Left in an empty composer.
+    # Match its normal, single-conversation view in tmux. C/r returns a 1-based row.
+    # Require the default shortcut hint, prompt and live cursor in the same pane.
+    checks = (
+        "#{==:#{session_name},richy}",
+        "#{==:#{pane_current_command},codex}",
+        "#{alternate_on}",
+        "#{==:#{pane_in_mode},0}",
+        "#{cursor_flag}",
+        "#{==:#{cursor_character},A}",
+        "#{==:#{C/r:^  Command Center .*│},1}",
+        "#{==:#{C/r:^  [⌃^]x a focus Command Center *│},#{pane_height}}",
+        "#{==:#{C/r:^[^│]*│ › Ask Codex to do anything *$},#{e|+|:#{cursor_y},1}}",
+    )
+    result = checks[-1]
+    for check in reversed(checks[:-1]):
+        result = "#{&&:" + check + "," + result + "}"
+    return result
+
+
+def sync_right(active):
+    existing = mux("list-keys", "-T", "root", "Right")
+    if existing and not mux("list-keys", "-T", "root", "-N", "Right").endswith(RIGHT_NOTE):
+        return
+    if active:
+        # Use the native conversation-only chord. No Enter, subprocess or pane capture.
+        mux(
+            "bind-key", "-n", "-N", RIGHT_NOTE, "Right",
+            "if-shell", "-F", right_condition(), "send-keys C-x o", "send-keys Right",
+        )
+    elif existing:
+        mux("unbind-key", "-n", "Right")
+
 
 
 def preference():
@@ -73,6 +116,8 @@ def sync_key():
     active = config().get("enabled")
     existing = mux("list-keys", "-T", "root", "F9")
     if existing and not owns_key():
+        if not active:
+            sync_right(False)
         return "F9 already in use"
     if active:
         mux("bind-key", "-n", "F9", "run-shell", "-b", KEY)
@@ -80,10 +125,11 @@ def sync_key():
             return "inactive"
     elif existing:
         mux("unbind-key", "-n", "F9")
+    sync_right(active)
     status = mux("show-options", "-t", "richy", "-A", "-v", "status-right")
-    if active and status == NORMAL:
+    if active and status in (NORMAL, OLD_WITH_HUB):
         mux("set-option", "-t", "richy", "status-right", WITH_HUB)
-    elif not active and status == WITH_HUB:
+    elif not active and status in (WITH_HUB, OLD_WITH_HUB):
         mux("set-option", "-t", "richy", "status-right", NORMAL)
     return "F9" if active else "inactive"
 

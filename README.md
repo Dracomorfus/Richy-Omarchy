@@ -20,6 +20,10 @@
 
 Run `./richy setup --hub` to start new interactive chats in the [Hub picker](HUB.md). In Richy Terminal press **F9** for the picker and **F9** again to return to a running chat. An existing custom F9 binding takes precedence. Browse local chats without a server. Pair devices with your own Hub to organize shared chats by environment, project and folder. Press **R** to ready a project or save and release it for the other device. Run `./richy setup --no-hub` to restore direct startup.
 
+In a Hub-enabled Richy Terminal, use **↑ ↓** in Codex Command Center to choose a session. Press **→** to enter it, then **→** at the empty prompt to hide the list. **←** at the empty prompt reopens and focuses the list. While typing, the arrows move the cursor. **F9** opens the separate Hub picker.
+
+The extra Right shortcut works with Codex’s default English prompt and **Ctrl+X**, **O** shortcut. Richy leaves a custom tmux Right binding alone. The bottom bar shortens its hints in narrow windows.
+
 ## Get started
 
 [First-time setup](#first-time-setup) · [Clients and integrations](INTEGRATIONS.md) · [Model selection](#choose-a-model) · [Create a private workspace](#your-own-repository) · [Connect services](#connect-services) · [Backup and sync](#backups-and-workspace-sync) · [VM provisioning](#guided-vm-provisioning) · [Phone testing](#phone-emulator) · [Windows testing](#windows-test-environment) · [Test by use](#test-by-use) · [Use Richy](#use-the-ai-workflow) · [Updates](#update-richy) · [Troubleshooting](#troubleshooting)

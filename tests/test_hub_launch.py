@@ -115,3 +115,99 @@ class HubLauncher(unittest.TestCase):
                 self.assertEqual(mux.call_args_list[1].args[0], "new-window")
                 self.assertIn("-P", mux.call_args_list[1].args)
                 mux.assert_called_with("set-option", "-w", "-t", "@7", "@richy_picker", "yes")
+
+    def isolated_terminal(self):
+        """Always address a fresh socket, independent of any running Richy server."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        socket = str(Path(directory.name) / "test.sock")
+
+        def mux(*args):
+            result = subprocess.run(
+                ["tmux", "-S", socket, "-f", str(ROOT / "_tools/tmux.conf"), *args],
+                capture_output=True, text=True, timeout=5,
+            )
+            return result.stdout.rstrip("\n") if not result.returncode else ""
+
+        self.addCleanup(mux, "kill-server")
+        self.assertEqual(
+            mux("new-session", "-dP", "-F", "#{session_name}", "-s", "richy", "-x", "88",
+                "-e", f"RICHY_ROOT={ROOT}", "sleep", "120"),
+            "richy",
+        )
+        self.enterContext(patch.object(hub_launch, "mux", side_effect=mux))
+        self.enterContext(patch.object(hub_launch, "config", return_value={"enabled": True}))
+        return mux
+
+    def test_status_hints_fit_terminal(self):
+        mux = self.isolated_terminal()
+        mux("set-option", "status-right", " F9  Hub   |   F8  Speak   |   Enter  Send ")
+        self.assertEqual(hub_launch.sync_key(), "F9")
+        for width in (167, 88, 55, 36, 21):
+            mux("resize-window", "-x", str(width))
+            full = mux("display-message", "-p", "#{T:status-right}")
+            shown = mux("display-message", "-p", "#{T;=/#{status-right-length}:status-right}")
+            self.assertEqual(shown, full)
+            self.assertRegex(shown, r"F9 +Hub")
+            self.assertLessEqual(len(shown) + 12, width)  # Leave space for Richy and a window name.
+            if width >= 55:
+                self.assertRegex(shown, r"Enter +Send")
+                self.assertRegex(shown, r"F8 +Speak")
+
+    def test_extra_right_is_scoped_to_the_codex_composer(self):
+        mux = self.isolated_terminal()
+        self.assertEqual(hub_launch.sync_key(), "F9")
+        right = mux("list-keys", "-T", "root", "Right")
+        self.assertIn("if-shell", right)
+        self.assertIn("send-keys Right", right)
+        self.assertIn("send-keys C-x o", right)
+        self.assertNotIn("Enter", right)
+        self.assertFalse(mux("list-keys", "-T", "root", "Left"))
+        with patch.object(hub_launch, "config", return_value={"enabled": False}):
+            self.assertEqual(hub_launch.sync_key(), "inactive")
+            self.assertFalse(mux("list-keys", "-T", "root", "Right"))
+            self.assertEqual(mux("show-options", "-A", "-v", "status-right"), hub_launch.NORMAL)
+
+    def test_custom_right_and_status_survive_sync(self):
+        mux = self.isolated_terminal()
+        mux("bind-key", "-n", "Right", "display-message", "custom")
+        mux("set-option", "status-right", "custom")
+        for enabled in (True, False):
+            with patch.object(hub_launch, "config", return_value={"enabled": enabled}):
+                hub_launch.sync_key()
+            self.assertIn("custom", mux("list-keys", "-T", "root", "Right"))
+            self.assertEqual(mux("show-options", "-A", "-v", "status-right"), "custom")
+
+    def test_right_requires_a_matching_live_prompt(self):
+        import time
+
+        mux = self.isolated_terminal()
+        # The fixture uses a Python process, never a signed-in Codex client.
+        height = int(mux("display-message", "-p", "#{pane_height}"))
+        header = "  Command Center  by Project        │"
+        prompt = " " * 36 + "│ › Ask Codex to do anything"
+        footer = "  ^x a focus Command Center         │"
+        check = hub_launch.right_condition()
+        fixture = check.replace("#{pane_current_command}", "codex")
+
+        def render(line=prompt, bottom=footer, cursor=41):
+            screen = (
+                "\033[?1049h\033[2J\033[H" + header
+                + "\033[10;1H" + line + f"\033[{height};1H" + bottom
+                + f"\033[10;{cursor}H"
+            )
+            code = f"import time; print({screen!r}, end='', flush=True); time.sleep(60)"
+            mux("new-window", "-n", "input", sys.executable, "-c", code)
+            for _ in range(80):
+                if mux("display-message", "-p", "#{alternate_on}") == "1":
+                    break
+                time.sleep(0.01)
+            self.assertEqual(mux("display-message", "-p", "#{alternate_on}"), "1")
+            self.assertEqual(mux("display-message", "-p", check), "0")
+            return mux("display-message", "-p", fixture)
+
+        self.assertEqual(render(), "1")
+        self.assertEqual(render(line=prompt.replace("Ask Codex to do anything", "A draft")), "0")
+        self.assertEqual(render(bottom="  ? help · esc back"), "0")
+        self.assertEqual(render(cursor=42), "0")
+        self.assertEqual(render(line=prompt + "  │ Side conversation"), "0")
