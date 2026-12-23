@@ -38,15 +38,15 @@ The extra Right shortcut works with Codex’s default English prompt and **Ctrl+
 
 ## First-time setup
 
-Use a terminal in [Omarchy](https://omarchy.org/). Steps 1–3 verify a local installation without signing in or installing a VM. Step 4 starts chat with the client you choose. You can add GitHub, Langfuse, voice input, social tools, Android, mobile web or Windows later.
+Use a terminal in [Omarchy](https://omarchy.org/). Steps 1–3 configure core chat without requiring an account or VM; the setup may offer a sign-in flow for the chosen client. Step 4 starts chat. Add GitHub, Langfuse, voice input, social tools, Android, mobile web or Windows later.
 
 ### 1. Install the tools
 
 ```bash
-omarchy pkg add git python tmux desktop-file-utils fd gnupg
+omarchy pkg add git python
 ```
 
-Richy uses Python 3.11 or newer. The checks use `desktop-file-validate` and `fd`. The launcher uses `tmux` to keep your chat open when you detach.
+Richy needs Git and Python 3.11 or newer. Other tools are checked when you choose the feature that needs them.
 
 ### 2. Clone Richy
 
@@ -61,45 +61,45 @@ cd Richy-Omarchy
 
 Run the following commands from inside the checkout. Review the source before accepting a client trust prompt.
 
-**For guided setup**, run `./richy setup` now. Select Codex, Claude Code, OpenCode or Grok. Review the missing development tools before approving installation. Choose `none` for local work. Then skip the first command in step 3. The [client and account guide](INTEGRATIONS.md) covers provider sign-in, worker permissions and optional browser logins.
+**For guided setup**, run `./richy setup` now. Choose Codex, Claude Code, OpenCode or Grok. Setup checks the selected client and shows what it found, what is missing and the exact install action before asking. Accept only the missing client package, skip it, or use the manual steps. It does not install the optional test, desktop, voice or social tools before your first chat. Then skip the first command in step 3. The [client and account guide](INTEGRATIONS.md) covers sign-in, worker permissions and optional browser logins.
 
-**For a preview**, run `./richy setup --dev --check --provider opencode`. An exit code of 1 lists missing dependencies. Use `./richy setup --dev --provider opencode` to review and install them. This installation command leaves your saved provider alone.
+### 3. Check core setup
 
-### 3. Run the local checks
-
-The first command saves a local-only configuration for a fresh clone. If you've already configured this checkout, start with `./richy setup --check` to preserve your tracker and tracing choices.
+The guided setup saves a local-only configuration. If you're setting up non-interactively, the first command below saves the same local defaults. If you've already configured this checkout, start with `./richy setup --check` to preserve your tracker and tracing choices.
 
 ```bash
-./richy setup --non-interactive --tracker none --langfuse off
+# Replace codex with the client you installed, if needed.
+./richy setup --non-interactive --provider codex --tracker none --langfuse off
 ./richy setup --check
 ./richy skills
-./richy regress --offline
 ```
 
 | Check | What success looks like |
 | --- | --- |
+| Core chat | `"core": {"ready": true}` for Git, Python 3.11+ and the selected client. |
 | Configuration | `"configured": true` and `"problems": []`. The separate `desktop_missing` list matters for the optional desktop installer. |
 | Skills | Eight names, including `richy-navigation`, `richy-phone`, `show-me` and `web-designer`. |
-| Local tests | The command exits successfully with `"failures": {}` and `"mode": "offline"`. The `report` field gives the local JSON path. |
 
-Offline checks use fixtures. They don't publish traces or issues, open browser windows or operate a Windows guest. See [Troubleshooting](#troubleshooting) if any check fails.
+Optional local regression tests use fixtures. They don't publish traces or issues, open browser windows or operate a Windows guest.
 
-### 4. Start Richy Terminal
+### 4. Start Richy
 
 ```bash
 # Skip connect if you already signed in during guided setup.
 # Replace codex with claude, opencode or grok as needed.
 ./richy integrations connect codex
-./_tools/terminal
+./_tools/agent
 ```
 
 Complete sign-in with your own account. Enter device codes only on the provider's sign-in page. When you choose Codex, the launcher runs it in a workspace-write sandbox with on-request approvals and uses your [saved model choice](#choose-a-model) and [local review choices](INTEGRATIONS.md#interactive-permissions-and-recovery). A new chat should list the skills, report readiness and wait for a task.
 
+After your first chat works, run `./richy setup` to review optional integrations, desktop tools and voice input. For developer/test tools, run `./richy setup --dev --check --provider opencode`; an exit code of 1 lists what's missing. Run `./richy setup --dev --provider opencode` to review and install that optional toolchain, then `./richy regress --offline`.
+
 Try this first.
 
-> Read my latest local regression report. Summarize what passed, what failed and which checks used fixtures. Keep the results local.
+> Read `AGENTS.md` and `CONTEXT.md`. Explain how to save a local checkpoint. Don't change any files.
 
-Review **Recovering this Richy chat** under `/hooks` in Codex to enable the [project hook](.codex/hooks.json) when resuming a chat or compacting its context. Use `/model` to check your model. Press **Ctrl+B** then **D** to detach. Run `./_tools/terminal` to reattach.
+Review **Recovering this Richy chat** under `/hooks` in Codex to enable the [project hook](.codex/hooks.json) when resuming a chat or compacting its context. Use `/model` to check your model. For detachable chats, install tmux (`omarchy pkg add tmux` if needed) and run `./_tools/terminal` instead. Press **Ctrl+B** then **D** to detach; run `./_tools/terminal` to reattach.
 
 ## Choose a model
 
@@ -200,7 +200,7 @@ Run `./richy setup --verify` to check access. When ready to send results, run `.
 
 ### Desktop and voice
 
-Run `./richy setup` inside Omarchy and choose **Install Richy Terminal** for the guided desktop options. Use one checkout per account. The menu launcher and attention watcher can bring the terminal forward for questions and show a green check when work finishes. Press any key to dismiss it.
+After your first chat, run `./richy setup` inside Omarchy and choose **Install Richy Terminal** for the optional desktop tools. Setup checks missing commands and shows any Omarchy package action before installing. If Omarchy is unavailable, it shows manual package steps instead. Use one checkout per account. The menu launcher and attention watcher can bring the terminal forward for questions and show a green check when work finishes. Press any key to dismiss it.
 
 All extras are optional. Run these commands from inside your chosen checkout. **Super + backtick** normally toggles Omarchy’s Quake console. To keep Quake, choose another shortcut, for example **Super + Alt + Y**. Preview checks your actual bindings before changing anything.
 
@@ -227,7 +227,7 @@ To give Richy **Super + backtick** instead, explicitly replace just the default 
 
 **Keyboard choices.** Choose SUPER, CTRL or ALT, optionally add SHIFT, then one letter, digit, F1–F12, SPACE, TAB, RETURN or GRAVE. Use `+` between keys. GRAVE denotes the physical backtick key. The installer checks active Hyprland bindings, reports conflicts and refuses duplicate shortcuts. Only the stock Quake toggle can be replaced explicitly. F8 stays inside Richy Terminal.
 
-**Voice setup.** The [installer](_tools/voice_setup.py) uses `omarchy pkg add` for missing libpulse (parec), uv or curl. Omarchy may ask for administrator authentication. It creates a private Python environment with Vosk and downloads the [small US English model](https://alphacephei.com/vosk/models) (about 40 MB) to `~/.local/share/richy-voice/`. The download is checksum-checked. Existing installations are reused and tested. In Richy Terminal, press **F8**, wait for “Listening”, speak and press **Enter** to insert a draft. Review it before pressing **Enter** again to send. **Esc** cancels recording.
+**Voice setup.** The [installer](_tools/voice_setup.py) checks for `libpulse` (`parec`), `uv` and `curl` before it downloads anything. It shows the Omarchy package action first; if Omarchy is unavailable, it prints manual package steps and stops. It creates a private Python environment with Vosk and downloads the [small US English model](https://alphacephei.com/vosk/models) (about 40 MB) to `~/.local/share/richy-voice/`. The download is checksum-checked. Existing installations are reused and tested. In Richy Terminal, press **F8**, wait for “Listening”, speak and press **Enter** to insert a draft. Review it before pressing **Enter** again to send. **Esc** cancels recording.
 
 **Change or undo.** Omitted options keep their current values. Setup stores options under `~/.local/share/richy/`, appends a marked block to the user’s `hypr/hyprland.lua`, reloads Hyprland and checks for errors. It preserves unrelated configuration and refuses to overwrite an edited block. Detach the drop-down with **Ctrl+B**, then **D** before removing its shortcut. Run these commands from the checkout to remove the bindings, login action and global command.
 
@@ -244,9 +244,9 @@ Run `./richy backup setup` from a trusted checkout, or choose encrypted backups 
 
 | Destination | Preparation | Where snapshots go |
 | --- | --- | --- |
-| Local | Install GnuPG with `omarchy pkg add gnupg` if missing. All destinations use it. | `~/.local/share/richy/backups/` |
-| GitHub | Install `github-cli`, run `gh auth login --hostname github.com --web` and choose `github`. Confirm creation of a new private repository, or choose an existing dedicated private repository you own with an initial commit. | A separate repo such as `richy-backups`. Richy checks ownership and privacy before transfers. It never changes your project remote. |
-| Google Drive | Install `rclone` and choose `drive`. Open [rclone config](https://rclone.org/drive/) when prompted. Add a Google Drive remote such as `personal`, finish sign-in and enter its name. Choose a private folder location in your own account. | The `Richy-Backups` folder at the configured remote's root. Use the same destination on each machine. |
+| Local | Backup setup checks for GnuPG and offers the Omarchy package action, or shows manual steps. All destinations use it. | `~/.local/share/richy/backups/` |
+| GitHub | Backup setup checks for `github-cli` and offers the Omarchy package action, or shows manual steps. Then sign in with `gh auth login --hostname github.com --web` and choose `github`. Confirm creation of a new private repository, or choose an existing dedicated private repository you own with an initial commit. | A separate repo such as `richy-backups`. Richy checks ownership and privacy before transfers. It never changes your project remote. |
+| Google Drive | Backup setup checks for `rclone` and offers the Omarchy package action, or shows manual steps. Open [rclone config](https://rclone.org/drive/) when prompted. Add a Google Drive remote such as `personal`, finish sign-in and enter its name. Choose a private folder location in your own account. | The `Richy-Backups` folder at the configured remote's root. Use the same destination on each machine. |
 
 **Save a snapshot** with `./richy backup save`. Keep the passphrase in a password manager. Richy cannot recover it. Each save creates a new encrypted file, checks that it decrypts and reads it back from the destination. Run `./richy backup list` to see names in reverse timestamp order.
 
@@ -413,7 +413,7 @@ Choose automatic updates in `./richy setup`, or enable them explicitly.
 ```
 
 1. A per-checkout systemd user timer checks daily, with up to 15 minutes of random delay. Missed checks run when the user timer becomes active again. Private remotes need noninteractive Git access.
-2. On a clean `main`, Richy checks for a fast-forward and runs `./richy setup --check` and `./richy regress --offline` in a temporary clone with a fresh home. Failed candidates leave your checkout unchanged.
+2. On a clean `main`, Richy checks for a fast-forward and runs a configuration-only setup check and `./richy regress --offline` in a temporary clone with a fresh home. Failed candidates leave your checkout unchanged.
 3. The next **new Richy Terminal chat** installs the exact tested commit, checks setup and skills, and starts the launcher again. Reattaching to an existing session keeps it running. No chat is restarted by the timer.
 
 Use `./richy update stage` to run the scheduled check now. `./richy update status` shows the configured schedule, timer name, pending revisions and rollback state. Inspect the timer with `systemctl --user status TIMER_NAME`. Disable the schedule and discard pending activation with `./richy setup --non-interactive --auto-updates off`. Enabling a schedule is a local decision and does not transfer through backups.

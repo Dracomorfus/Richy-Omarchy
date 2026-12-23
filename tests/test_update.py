@@ -32,7 +32,7 @@ class Update(unittest.TestCase):
         tool = self.remote / "richy"
         tool.write_text("""#!/bin/sh
 case "$*" in
-  "setup --check") exit 0 ;;
+  "setup --check --config-only") exit 0 ;;
   "regress --offline") test ! -f broken ;;
   skills) test ! -f fail-installed ;;
   *) exit 5 ;;

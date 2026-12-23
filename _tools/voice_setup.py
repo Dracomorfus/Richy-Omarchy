@@ -9,6 +9,8 @@ import sys
 import tempfile
 import zipfile
 
+import package_setup
+
 MODEL = "vosk-model-small-en-us-0.15"
 URL = f"https://alphacephei.com/vosk/models/{MODEL}.zip"
 CHECKSUM = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
@@ -53,8 +55,9 @@ def install():
     if not model.exists():
         required["curl"] = "curl"
     missing = [pkg for cmd, pkg in required.items() if not shutil.which(cmd)]
-    if missing:
-        subprocess.run(["omarchy", "pkg", "add", *missing], check=True)
+    if missing and not package_setup.install_missing(
+            missing, purpose="voice input", review=True):
+        raise ValueError("Install the voice prerequisites manually, then retry setup.")
     if not all(shutil.which(cmd) for cmd in required):
         raise ValueError("Missing voice prerequisites. Check parec, curl and uv.")
     base.mkdir(parents=True, exist_ok=True, mode=0o700)

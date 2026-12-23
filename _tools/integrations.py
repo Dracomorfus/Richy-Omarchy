@@ -10,6 +10,7 @@ import sys
 import connections
 import development
 import harness
+import package_setup
 import worker_github
 
 BROWSER = {"instagram": "https://www.instagram.com/accounts/login/",
@@ -149,9 +150,11 @@ def connect(app, name, settings):
         binary = "gh" if name == "github" else connections.client(name)
         if not shutil.which(binary):
             package = "github-cli" if binary == "gh" else development.CLIENTS[binary]
-            if not shutil.which("omarchy") or not app.yes(f"Install {package} via Omarchy?"):
+            if not package_setup.install_missing(
+                    [package], purpose=name, review=True):
                 raise ValueError(f"Install {package} and retry.")
-            subprocess.run(["omarchy", "pkg", "add", package], check=True)
+            if not shutil.which(binary):
+                raise ValueError(f"{binary} is still missing after installation.")
         subprocess.run(login(name), check=True)
     if name in ("opencode", "grok"):
         print("Check model access with ./richy integrations verify " + name + " after selecting a model.")

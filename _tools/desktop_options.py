@@ -258,6 +258,11 @@ def configure(root, args, ask=None):
         check_conflicts(old, new, bindings())
     install_base = args.desktop or (changing and any(new[k] for k in (*LABELS, "autostart")))
     if install_base:
+        if not args.desktop_plan:
+            install_desktop.ensure_dependencies(
+                getattr(args, "client", "codex"),
+                review=not getattr(args, "non_interactive", False),
+            )
         install_desktop.plan(root, getattr(args, "client", "codex"))
     if args.desktop_plan:
         print(json.dumps({"desktop": install_base, "voice_install": args.voice,

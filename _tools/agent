@@ -8,6 +8,9 @@ if [[ -t 0 && -t 1 ]]; then
   if [[ $(git rev-parse HEAD) != "$old" ]]; then
     exec ./_tools/agent
   fi
-  ./richy setup --first-run || echo 'Setup incomplete. You can retry with ./richy setup.'
+  if ! ./richy setup --first-run; then
+    echo 'Setup incomplete. Retry with ./richy setup before starting a chat.' >&2
+    exit 1
+  fi
 fi
 exec /usr/bin/python3 -B _tools/harness.py
