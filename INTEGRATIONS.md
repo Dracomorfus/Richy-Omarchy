@@ -27,7 +27,7 @@ Use an account you control. Complete registration, authentication, billing and c
 | --- | --- | --- |
 | `codex` | ChatGPT or API sign-in through Codex CLI. Native interactive chat and isolated Codex workers. | Default for existing clones. Keeps workspace-write, on-request interactive approvals and the optional Codex recovery hook. |
 | `claude` | Native Claude Code with `claude auth login`, an alias such as `sonnet` or a supported model ID. | Interactive default permissions. Workers use print mode with file read, search and edit tools only. Have the coordinator run shell tests. |
-| `opencode` | OpenCode 2.5+ within 2.x. Interactive `mini` and worker `run` both use standalone mode. | Use `provider/model` from the connected catalog. Older 1.x releases lack the tested launch contract. Provider tools, context size and permissions vary. |
+| `opencode` | OpenCode 2.5+ within 2.x. Interactive chats open the full TUI by default; ask-first and guarded launches use `mini`, and workers use `run`. All use standalone mode. | Use `provider/model` from the connected catalog. Provider tools, context size and permissions vary. |
 | `grok` | xAI through OpenCode with an explicit `xai/grok-…` model. | Requires an xAI connection with access to the selected model. A browser login does not establish API access. |
 
 Choose **one** route. For Claude Code, for example, run the following.

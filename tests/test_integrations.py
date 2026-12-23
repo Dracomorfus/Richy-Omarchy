@@ -61,20 +61,29 @@ class Integrations(unittest.TestCase):
     def test_native_launches_are_isolated_and_switch_clears_model(self):
         body = 'test -z "${CODEX_THREAD_ID:-}"\necho "$RICHY_CHAT_ID"\nprintf "%s\\n" "$@"'
         self.shim("claude", body)
-        self.shim("opencode", 'if [ "$1" = --version ]; then echo "opencode v2.5.1"; exit; fi\n' + body)
+        self.shim("opencode", 'if [ "$1" = --version ]; then echo "opencode v2.5.1"; exit; fi\n'
+                  'test -z "${CODEX_THREAD_ID:-}"\necho "$RICHY_CHAT_ID"\nprintf "%s\\n" "$@"\n'
+                  'printf "CONFIG %s\\n" "${OPENCODE_CONFIG_CONTENT:-}"')
         self.cli("./richy", "setup", "--non-interactive", "--provider", "claude", "--model", "sonnet", "--slots", "3")
         first = self.cli("./_tools/agent").splitlines()
         self.assertEqual(first[1:7], ["--session-id", first[0], "--model", "sonnet", "--permission-mode", "default"])
         self.assertNotEqual(UUID(first[0]), UUID(self.env["CODEX_THREAD_ID"]))
         self.assertNotEqual(first[0], self.cli("./_tools/agent").splitlines()[0])
         self.cli("./richy", "integrations", "use", "opencode")
-        self.assertNotIn("--model", self.cli("./_tools/agent"))
+        self.env["OPENCODE_CONFIG_CONTENT"] = '{"username":"fixture"}'
+        lines = self.cli("./_tools/agent").splitlines()
+        self.assertEqual(lines[1:3], ["--standalone", "--prompt"])
+        self.assertEqual(lines[4], 'CONFIG {"username":"fixture"}')
         for name, model in (("opencode", "google/gemini-demo"), ("grok", "xai/grok-test")):
             self.cli("./richy", "integrations", "use", name, model)
             self.cli("./richy", "setup", "--non-interactive", "--langfuse", "off")
-            args = self.cli("./_tools/agent").splitlines()
-            self.assertEqual(args[1:6], ["mini", "--standalone", "--model", model, "--prompt"])
-            self.assertIn("./richy resume", args[-1])
+            lines = self.cli("./_tools/agent").splitlines()
+            self.assertEqual(lines[1:3], ["--standalone", "--prompt"])
+            self.assertIn("./richy resume", lines[3])
+            self.assertEqual(json.loads(lines[4].removeprefix("CONFIG ")),
+                             {"model": model, "username": "fixture"})
+        self.env["OPENCODE_CONFIG_CONTENT"] = "[]"
+        self.assertIn("Invalid OpenCode config override.", self.cli("./_tools/agent", code=1))
         self.assertEqual(json.loads(self.settings.read_text())["slots"], 3)
 
     def test_reviewer_choices_are_local_and_reversible(self):
@@ -105,8 +114,12 @@ class Integrations(unittest.TestCase):
                 patch.object(harness.shutil, "which", return_value="opencode"):
             for name in ("opencode", "grok"):
                 args = harness.command({"provider": name}, machine={"opencode_ask": True})
-                self.assertIn("richy-ask", args)
+                self.assertEqual(args[1:5], ["mini", "--standalone", "--agent", "richy-ask"])
                 self.assertNotIn("--auto", args)
+                guarded = harness.command({"provider": name}, machine={"guarded_tools": True})
+                self.assertEqual(guarded[1:4], ["mini", "--standalone", "--prompt"])
+                worker = harness.command({"provider": name}, worker=True, machine={"opencode_ask": True})
+                self.assertEqual(worker[1:], ["run", "--standalone"])
             agents[0]["permissions"].append({"action": "shell", "resource": "private", "effect": "deny"})
             self.assertRaises(ValueError, review.check_ask)
             agents.pop()
