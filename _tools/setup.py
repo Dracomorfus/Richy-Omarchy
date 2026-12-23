@@ -18,6 +18,7 @@ import development
 import integrations
 import desktop_options
 import install_desktop
+import presentation
 import worker_github
 import updater
 
@@ -231,6 +232,9 @@ def main():
     parser.add_argument("--social", action="store_true", help="install the locked MCP dependencies using npm")
     parser.add_argument("--desktop", action="store_true", help="install the Omarchy launcher and attention watcher")
     desktop_options.arguments(parser)
+    parser.add_argument("--presentation", choices=("terminal", "rex"),
+                        help="configure attention signals separately from the other setup options")
+    parser.add_argument("--rex-session", help="Rex session that shows Richy attention (default Richy)")
     parser.add_argument("--provider", choices=connections.PROVIDERS, help="client for new chats and workers")
     parser.add_argument("--dev", action="store_true", help="only check/install development dependencies")
     parser.add_argument("--codex-auto-review", action=argparse.BooleanOptionalAction,
@@ -260,6 +264,23 @@ def main():
         return 0
     if args.probe_claude_mode and not args.permissions:
         parser.error("--probe-claude-mode requires --permissions.")
+    if args.rex_session is not None and args.presentation != "rex":
+        parser.error("--rex-session requires --presentation rex.")
+    if args.presentation is not None:
+        if any(value != parser.get_default(key) for key, value in vars(args).items()
+               if key not in ("presentation", "rex_session", "non_interactive")):
+            parser.error("Use a separate setup command to make changes.")
+        if args.presentation == "rex":
+            session = args.rex_session if args.rex_session is not None else "Richy"
+            target, backups = presentation.install(ROOT, session)
+            print(f"Rex presentation: plugin in {target}, attention signals go to session {session.strip()}.")
+            for backup in backups:
+                print(f"Previous Rex config saved as {backup}.")
+            print("Run rex config reload to load the plugin and shortcuts.")
+        else:
+            presentation.write("terminal")
+            print("Attention signals will use Richy Terminal.")
+        return 0
     if args.permissions:
         if any(v != parser.get_default(k) for k, v in vars(args).items()
                if k not in ("permissions", "probe_claude_mode")):
