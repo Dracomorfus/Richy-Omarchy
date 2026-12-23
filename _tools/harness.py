@@ -1,4 +1,5 @@
 """Translate Richy launches to native CLI arguments. Never invoke a shell."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -17,7 +18,7 @@ def require_opencode():
     result = subprocess.run(["opencode", "--version"], capture_output=True, text=True, timeout=15)
     version = result.stdout.strip().removeprefix("opencode ").lstrip("v").split(".")
     if result.returncode or len(version) < 2 or version[0] != "2" or not version[1].isdigit() or int(version[1]) < 5:
-        raise ValueError("Richy needs OpenCode 2.5.x or newer in the 2.x series (mini and standalone).")
+        raise ValueError("Richy needs OpenCode 2.5.x or newer in the 2.x series.")
 
 
 def command(settings, worker=False, *, machine=None):
@@ -41,12 +42,17 @@ def command(settings, worker=False, *, machine=None):
     require_opencode()
     if worker:
         return ["opencode", "run", "--standalone", *model]
-    agent = []
-    if (machine or {}).get("opencode_ask") is True:
+    machine = machine or {}
+    # Keep profiles that need an explicit --agent on mini. The full TUI
+    # starts the initial prompt with Build even when default_agent is set.
+    if machine.get("opencode_ask") is True:
         import provider_review
         provider_review.check_ask()
-        agent = ["--agent", "richy-ask"]
-    return ["opencode", "mini", "--standalone", *model, *agent, "--prompt", START]
+        return ["opencode", "mini", "--standalone", *model, "--agent", "richy-ask", "--prompt", START]
+    if machine.get("guarded_tools") is True:
+        return ["opencode", "mini", "--standalone", *model, "--prompt", START]
+    # The full TUI takes the selected model through the standalone server config.
+    return ["opencode", "--standalone", "--prompt", START]
 
 
 def environment(binary):
@@ -77,6 +83,12 @@ def launch(picker=False):
         return
     args = command(settings, machine=machine)
     env = environment(args[0])
+    if args[:2] == ["opencode", "--standalone"] and settings.get("model"):
+        config = json.loads(env.get("OPENCODE_CONFIG_CONTENT") or "{}")
+        if not isinstance(config, dict):
+            raise ValueError("Invalid OpenCode config override.")
+        config["model"] = settings["model"]
+        env["OPENCODE_CONFIG_CONTENT"] = json.dumps(config)
     if args[0] == "claude":
         args[1:1] = ["--session-id", env["RICHY_CHAT_ID"]]
     import guard
