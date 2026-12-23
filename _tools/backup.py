@@ -17,6 +17,7 @@ import warnings
 
 import connections
 import desktop_options
+import package_setup
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = Path.home() / ".local/share/richy/backups"
@@ -210,12 +211,19 @@ def configure(yes):
         return
     if kind not in ("local", "github", "drive"):
         raise ValueError("Choose local, github or drive.")
+    if not shutil.which("gpg") and not package_setup.install_missing(
+            ["gnupg"], purpose="encrypted backups", review=True):
+        raise ValueError("Install gnupg manually, then retry backup setup.")
     if not shutil.which("gpg"):
-        raise ValueError("Install gnupg with omarchy pkg add gnupg first.")
+        raise ValueError("gnupg is still missing after installation.")
     target = ""
     if kind == "github":
         if not shutil.which("gh"):
-            raise ValueError("Install github-cli and run gh auth login before selecting GitHub.")
+            if not package_setup.install_missing(
+                    ["github-cli"], purpose="GitHub backup", review=True):
+                raise ValueError("Install github-cli manually, then retry backup setup.")
+            if not shutil.which("gh"):
+                raise ValueError("GitHub CLI is still missing after installation.")
         login = github("user")["login"]
         name = input(f"Dedicated backup repository under {login} [richy-backups]: ").strip() or "richy-backups"
         if not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,90}", name):
@@ -231,7 +239,11 @@ def configure(yes):
             github("user/repos", dict(name=name, private=True, auto_init=True))
     if kind == "drive":
         if not shutil.which("rclone"):
-            raise ValueError("Run omarchy pkg add rclone, then rclone config and choose Google Drive.")
+            if not package_setup.install_missing(
+                    ["rclone"], purpose="Google Drive backup", review=True):
+                raise ValueError("Install rclone manually, then retry backup setup.")
+            if not shutil.which("rclone"):
+                raise ValueError("rclone is still missing after installation.")
         if yes("Open rclone config to connect a Google Drive account?"):
             subprocess.run(["rclone", "config"], check=True)
         print("Drive remotes:", ", ".join(drive_names()))

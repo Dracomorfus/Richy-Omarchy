@@ -8,7 +8,7 @@ Run these commands from your Richy checkout. Use `./richy phone check` to see th
 
 ## First-time setup
 
-Install only the packages for the features you want. Richy uses Python 3.11 or newer.
+Install only the packages for the features you want. Richy uses Python 3.11 or newer. Each setup command checks its prerequisites and shows the exact Omarchy package action before downloading; when Omarchy is unavailable, it shows manual package steps instead.
 
 | Feature | Omarchy packages |
 | --- | --- |

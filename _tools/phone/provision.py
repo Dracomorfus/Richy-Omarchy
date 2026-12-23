@@ -10,7 +10,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-from core import ADB, EMU, HERE, HOME, IMAGE, SDK, TERMS, PhoneError, dependencies
+TOOLS = Path(__file__).resolve().parents[1]
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+
+import development
+import package_setup
+
+from core import ADB, EMU, HERE, HOME, IMAGE, SDK, TERMS, PhoneError, chrome, dependencies
 
 BASE = "https://dl.google.com/android/repository/"
 PACKAGES = (
@@ -44,6 +51,13 @@ def install_android(accepted=False, cache=None):
         return
     if platform.system() != "Linux" or platform.machine() != "x86_64":
         raise PhoneError("The Android runtime targets x86_64 Linux.")
+    missing = [package for command, package in (("curl", "curl"), ("unzip", "unzip"))
+               if not shutil.which(command)]
+    if missing and not package_setup.install_missing(
+            missing, purpose="Android SDK download", review=True):
+        raise PhoneError("Install curl and unzip manually, then retry Android setup.")
+    if not all(shutil.which(command) for command in ("curl", "unzip")):
+        raise PhoneError("curl and unzip are required for Android setup.")
     if not accepted and (
         not sys.stdin.isatty()
         or input(
@@ -96,8 +110,18 @@ def install_android(accepted=False, cache=None):
 
 
 def install_web():
+    missing = []
+    if not development.node_ready():
+        missing.append("nodejs")
     if not shutil.which("npm"):
-        raise PhoneError("Install Node.js 22+ and npm first.")
+        missing.append("npm")
+    if not chrome():
+        missing.append("chromium")
+    if missing and not package_setup.install_missing(
+            missing, purpose="mobile web testing", review=True):
+        raise PhoneError("Install the listed packages manually, then retry mobile web setup.")
+    if not development.node_ready() or not shutil.which("npm") or not chrome():
+        raise PhoneError("Mobile web testing needs Node.js 22.13+, npm and Chromium or Chrome.")
     subprocess.run(
         ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", HERE],
         check=True,
@@ -117,12 +141,26 @@ def desktop():
         raise PhoneError("Unsupported launcher path.")
     apps = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
     path = apps / "org.richy.Phone.desktop"
+    missing = []
     if not shutil.which("desktop-file-validate"):
-        raise PhoneError("Install desktop-file-utils first.")
-    subprocess.run(
+        missing.append("desktop-file-utils")
+    probe = subprocess.run(
         ["/usr/bin/python3", "-c", 'import gi;gi.require_version("Gtk","4.0");from gi.repository import Gtk'],
-        check=True,
+        check=False, capture_output=True,
     )
+    if probe.returncode:
+        missing.extend(("gtk4", "python-gobject"))
+    if missing and not package_setup.install_missing(
+            missing, purpose="Richy Phone desktop app", review=True):
+        raise PhoneError("Install the listed desktop packages manually, then retry.")
+    if not shutil.which("desktop-file-validate"):
+        raise PhoneError("desktop-file-utils is still missing.")
+    probe = subprocess.run(
+        ["/usr/bin/python3", "-c", 'import gi;gi.require_version("Gtk","4.0");from gi.repository import Gtk'],
+        check=False, capture_output=True,
+    )
+    if probe.returncode:
+        raise PhoneError("GTK 4 and Python GObject are still missing.")
     entry = f"""[Desktop Entry]
 Type=Application
 Name=Richy Phone

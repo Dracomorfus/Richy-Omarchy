@@ -72,6 +72,7 @@ class Phone(unittest.TestCase):
         with (
             patch.object(provision, "dependencies", return_value={"android": False}),
             patch.object(provision.platform, "machine", return_value="x86_64"),
+            patch.object(provision.shutil, "which", side_effect=lambda name: name in ("curl", "unzip")),
             patch.object(sys.stdin, "isatty", return_value=False),
             patch.object(subprocess, "run") as launch,
         ):
@@ -85,6 +86,18 @@ class Phone(unittest.TestCase):
             path.write_bytes(b"invalid")
             with self.assertRaisesRegex(core.PhoneError, "Checksum mismatch"):
                 provision.verify(path, provision.PACKAGES[0][1])
+
+    def test_mobile_web_setup_shows_manual_prerequisites_without_omarchy(self):
+        with patch.object(provision.development, "node_ready", return_value=False), \
+                patch.object(provision, "chrome", return_value=None), \
+                patch.object(provision.shutil, "which", side_effect=lambda name: name == "pacman"), \
+                patch.object(provision.subprocess, "run") as run, \
+                patch("builtins.print") as output:
+            with self.assertRaisesRegex(core.PhoneError, "manually"):
+                provision.install_web()
+        run.assert_not_called()
+        text = "\n".join(str(call.args[0]) for call in output.call_args_list)
+        self.assertIn("sudo pacman -S --needed -- nodejs npm chromium", text)
 
     def test_avd_reuses_normalized_metadata_and_rejects_mismatch(self):
         with (

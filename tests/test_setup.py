@@ -1,11 +1,15 @@
 """Use a fresh clone, private home and simulated external programs for setup."""
 import json
+import os
+import pty
+import select
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +30,7 @@ class Setup(unittest.TestCase):
         self.bin = self.home / "bin"
         self.bin.mkdir()
         self.env = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1"}
+        self.shim("codex")
         shutil.copy2(ROOT / "richy", self.repo)
         for path in (ROOT / "_tools").iterdir():
             if path.is_file():
@@ -60,26 +65,140 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.cli("--first-run"), "")
 
     def test_first_run_prompts_once_and_reuses_github_choice(self):
-        self.shim("gh")
-        with patch.object(onboarding, "ROOT", self.repo), patch.object(onboarding, "offer_login"), \
+        """Keep the historical comparison ID; first run now saves core-only settings."""
+        self.shim("codex")
+        with patch.object(onboarding, "ROOT", self.repo), \
+                patch.object(onboarding.integrations, "offer_provider"), \
+                patch.object(onboarding.development, "install") as install_extras, \
                 patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
+                patch.dict("os.environ", self.env, clear=True), \
                 patch.object(sys, "argv", ["setup", "--first-run"]), \
-                patch.object(onboarding.os, "umask"), patch.object(onboarding, "doctor", return_value=0), \
-                patch("builtins.input", side_effect=["", "n", "", "github", "y", "n", "0", "n", "n", "n", "n", "n", "n", "n"]) as ask:
+                patch.object(onboarding.os, "umask"), \
+                patch("builtins.input", side_effect=["", ""]) as ask:
             self.assertEqual(onboarding.main(), 0)
-            self.assertIn("Langfuse", ask.call_args_list[7].args[0])
-            saved = self.settings.read_bytes()
-            self.assertEqual(json.loads(saved)["repository"], "demo/Richy")
-            self.assertEqual(onboarding.main(), 0)
-            self.assertEqual(ask.call_count, 14)
-            self.assertIn("Model ID", ask.call_args_list[2].args[0])
-            self.assertIn("automatic updates", ask.call_args_list[-1].args[0])
-            self.assertIn("Android", ask.call_args_list[-3].args[0])
-            self.assertIn("Google Drive", ask.call_args_list[-2].args[0])
-            with patch.object(sys, "argv", ["setup"]):
-                ask.side_effect = ["", "n", "", "", "", "", "", "", "", "", "n", "n", "n", "n"]
+            saved = json.loads(self.settings.read_text())
+            self.assertEqual(saved, {"tracker": "none", "langfuse": False})
+            install_extras.assert_not_called()
+            self.assertEqual(ask.call_count, 2)
+            self.assertIn("Provider", ask.call_args_list[0].args[0])
+            self.assertIn("Model ID", ask.call_args_list[1].args[0])
+            with patch.object(sys, "argv", ["setup", "--first-run"]):
                 self.assertEqual(onboarding.main(), 0)
-                self.assertEqual(self.settings.read_bytes(), saved)
+                self.assertEqual(ask.call_count, 2)
+
+    def test_core_setup_stops_with_manual_steps_when_omarchy_is_unavailable(self):
+        with patch.object(onboarding, "ROOT", self.repo), \
+                patch.object(onboarding.development.shutil, "which", return_value=None), \
+                patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
+                patch.dict("os.environ", self.env, clear=True), \
+                patch.object(sys, "argv", ["setup", "--first-run"]), \
+                patch.object(onboarding.os, "umask"), \
+                patch("builtins.input", return_value=""), \
+                patch("builtins.print") as output:
+            self.assertEqual(onboarding.main(), 1)
+        self.assertFalse(self.settings.exists())
+        text = "\n".join(str(call.args[0]) for call in output.call_args_list)
+        self.assertIn("nothing was installed", text)
+        self.assertIn("openai-codex", text)
+
+    def test_setup_check_fails_for_missing_core_client_but_config_only_does_not(self):
+        self.shim("git", 'exec /usr/bin/git "$@"')
+        (self.bin / "codex").unlink()
+        self.env["PATH"] = str(self.bin)
+        # Older updaters check a fresh candidate without --config-only.
+        self.assertFalse(json.loads(self.cli("--check"))["core"]["ready"])
+        self.settings.write_text('{"tracker":"none","langfuse":false}')
+        report = self.cli("--check", ok=False)
+        self.assertIn("Core chat is not ready", report)
+        config_report = json.loads(self.cli("--check", "--config-only"))
+        self.assertFalse(config_report["core"]["ready"])
+        self.assertEqual(config_report["problems"], [])
+
+    def test_core_setup_installs_only_the_selected_client_after_review(self):
+        (self.bin / "codex").unlink()
+        self.shim("omarchy", """echo "$*" >> "$HOME/commands"
+case "$*" in
+  "pkg add openai-codex")
+    printf '#!/bin/sh\\nexit 0\\n' > "$HOME/bin/codex"
+    chmod 700 "$HOME/bin/codex" ;;
+esac""")
+        with patch.object(onboarding, "ROOT", self.repo), \
+                patch.object(onboarding.integrations, "offer_provider"), \
+                patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
+                patch.dict("os.environ", self.env, clear=True), \
+                patch.object(sys, "argv", ["setup", "--first-run"]), \
+                patch.object(onboarding.os, "umask"), \
+                patch("builtins.input", side_effect=["", "install", ""]), \
+                patch("builtins.print") as output:
+            self.assertEqual(onboarding.main(), 0)
+        self.assertIn("pkg add openai-codex", (self.home / "commands").read_text())
+        self.assertEqual(json.loads(self.settings.read_text()), {"tracker": "none", "langfuse": False})
+        text = "\n".join(str(call.args[0]) for call in output.call_args_list)
+        self.assertIn("Missing: openai-codex", text)
+        self.assertIn("Install action: omarchy pkg add openai-codex", text)
+        self.assertIn("Nothing is installed until you confirm", text)
+
+    def test_setup_cli_shows_core_inventory_before_installing(self):
+        (self.bin / "codex").unlink()
+        self.shim("omarchy", """if test "$*" = "pkg add openai-codex"; then
+  printf '#!/bin/sh\\nexit 0\\n' > "$HOME/bin/codex"
+  chmod 700 "$HOME/bin/codex"
+fi""")
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.chdir(self.repo)
+            os.execve(self.repo / "richy", [str(self.repo / "richy"), "setup", "--first-run"], self.env)
+        os.write(terminal, b"codex\ninstall\n\n")
+        chunks = []
+        while True:
+            ready, _, _ = select.select([terminal], [], [], 10)
+            if not ready:
+                os.kill(pid, 9)
+                self.fail("first-run setup did not finish")
+            try:
+                data = os.read(terminal, 4096)
+            except OSError:
+                break
+            if not data:
+                break
+            chunks.append(data)
+        _, status = os.waitpid(pid, 0)
+        os.close(terminal)
+        output = b"".join(chunks).decode(errors="replace")
+        self.assertEqual(os.waitstatus_to_exitcode(status), 0, output)
+        self.assertIn("Missing: openai-codex", output)
+        self.assertIn("Install action: omarchy pkg add openai-codex", output)
+        self.assertIn("Nothing is installed until you confirm", output)
+        self.assertEqual(json.loads(self.settings.read_text()), {"tracker": "none", "langfuse": False})
+
+    def test_agent_stops_if_first_run_core_setup_fails(self):
+        agent = self.repo / "_tools/agent"
+        shutil.copy2(ROOT / "_tools/agent", agent)
+        harness = self.repo / "_tools/harness.py"
+        harness.write_text("from pathlib import Path\nPath.home().joinpath('harness-started').touch()\n")
+        command = self.repo / "richy"
+        command.write_text("""#!/bin/sh
+case "$*" in
+  "update activate") exit 0 ;;
+  "setup --first-run") exit 1 ;;
+esac
+touch "$HOME/unexpected-richy-command"
+exit 0
+""")
+        command.chmod(0o700)
+        self.env.update(GIT_AUTHOR_NAME="Tester", GIT_AUTHOR_EMAIL="test@example.invalid",
+                        GIT_COMMITTER_NAME="Tester", GIT_COMMITTER_EMAIL="test@example.invalid")
+        self.git("add", ".")
+        self.git("commit", "-qm", "agent fixture")
+
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.chdir(self.repo)
+            os.execve(agent, [str(agent)], self.env)
+        _, status = os.waitpid(pid, 0)
+        os.close(terminal)
+        self.assertEqual(os.waitstatus_to_exitcode(status), 1)
+        self.assertFalse((self.home / "harness-started").exists())
 
     def test_github_setup_is_repeatable_and_pins_origin(self):
         self.shim("gh", """case "$*" in
@@ -117,10 +236,13 @@ class Setup(unittest.TestCase):
 
     def test_public_wizard_can_fall_back_to_local(self):
         self.git("remote", "set-url", "origin", "https://github.com/Dracomorfus/Richy-Omarchy.git")
+        self.shim("codex")
         with patch.object(onboarding, "ROOT", self.repo), patch.object(onboarding, "offer_login") as login, \
-                patch.object(sys, "stdin"), patch.object(sys, "stdout"), patch.object(sys, "argv", ["setup"]), \
+                patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
+                patch.dict("os.environ", self.env, clear=True), \
+                patch.object(sys, "argv", ["setup", "--tracker", "github"]), \
                 patch.object(onboarding.os, "umask"), patch.object(onboarding, "doctor", return_value=0), \
-                patch("builtins.input", side_effect=["", "n", "", "github", "", "n", "n", "n", "n", "n", "n"]):
+                patch("builtins.input", side_effect=["", "", "", "n", "n", "n", "n", "n", "n"]):
             self.assertEqual(onboarding.main(), 0)
             self.assertEqual(json.loads(self.settings.read_text()), {"tracker": "none", "langfuse": False})
             self.assertEqual([call.args[0] for call in login.call_args_list], ["codex"])
@@ -128,8 +250,11 @@ class Setup(unittest.TestCase):
     def test_doctor_reports_missing_search_tool(self):
         with patch.object(onboarding.shutil, "which", side_effect=lambda cmd: None if cmd == "fd" else cmd), \
                 patch("builtins.print") as output:
-            self.assertEqual(onboarding.doctor({"tracker": "none", "langfuse": False}, False), 1)
-            self.assertIn("fd", json.loads(output.call_args.args[0])["problems"][0])
+            self.assertEqual(onboarding.doctor({"tracker": "none", "langfuse": False}, False), 0)
+            report = json.loads(output.call_args.args[0])
+            self.assertTrue(report["core"]["ready"])
+            self.assertFalse(report["development"]["ready"])
+            self.assertIn("fd", report["development"]["packages"])
 
     def test_rejects_untrusted_origin_without_printing_it(self):
         self.shim("gh")
@@ -197,6 +322,7 @@ class Setup(unittest.TestCase):
             if command != "desktop-file-validate":
                 self.shim(command, 'echo "$0 $*" >> "$HOME/commands"')
         self.shim("npm", 'echo "$0 $*" >> "$HOME/commands"')
+        self.shim("node", 'echo v22.13.0')
         self.cli("--non-interactive", "--desktop", "--social")
         link = self.home / ".local/share/richy/checkout"
         self.assertEqual(link.resolve(), self.repo)
@@ -306,11 +432,12 @@ esac""")
 
     def test_guided_desktop_chooses_alternate_and_skips_optional_downloads(self):
         config = self.isolated_desktop()
+        onboarding.connections.save(self.repo, {"tracker": "none", "langfuse": False})
         with patch.object(onboarding, "ROOT", self.repo), patch.object(onboarding, "offer_login"), \
                 patch.object(sys, "stdin"), patch.object(sys, "stdout"), \
                 patch.object(sys, "argv", ["setup"]), patch.object(onboarding.os, "umask"), \
                 patch.object(onboarding, "doctor", return_value=0), patch.dict("os.environ", self.env, clear=True), \
-                patch("builtins.input", side_effect=["", "n", "", "none", "n", "y", "y", "y", "y", "", "n",
+                patch("builtins.input", side_effect=["", "", "none", "n", "y", "y", "y", "y", "", "n",
                                                     "super+alt+y", "super+alt+r", "n", "n", "n", "n", "n"]), \
                 patch.object(onboarding.desktop_options, "reload_config"), \
                 patch.object(onboarding.desktop_options.voice_setup, "install") as voice:
@@ -334,19 +461,34 @@ esac""")
         voice_dir = self.home / ".local/share/richy-voice"
         (voice_dir / voice.MODEL).mkdir(parents=True)
         (voice_dir / "venv").mkdir()
-        available = set()
+        available = {"omarchy"}
         def package(cmd, **kwargs):
             self.assertEqual(cmd, ["omarchy", "pkg", "add", "libpulse"])
             available.add("parec")
         with patch.dict("os.environ", self.env, clear=True), \
                 patch.object(voice.shutil, "which", side_effect=lambda c: c in available), \
                 patch.object(voice.subprocess, "run", side_effect=package) as install, \
-                patch.object(voice, "check") as probe, patch("builtins.print"):
+                patch.object(voice, "check") as probe, \
+                patch.object(voice.sys, "stdin", SimpleNamespace(isatty=lambda: True)), \
+                patch.object(voice.sys, "stdout", SimpleNamespace(isatty=lambda: True)), \
+                patch("builtins.input", return_value="install"), patch("builtins.print"):
             voice.install()
             voice.install()
             install.assert_called_once()
             self.assertEqual(probe.call_count, 2)
         self.assertEqual(sorted(x.name for x in voice_dir.iterdir()), sorted(["venv", voice.MODEL]))
+
+    def test_voice_missing_omarchy_shows_manual_steps(self):
+        voice = onboarding.desktop_options.voice_setup
+        with patch.object(voice.Path, "home", return_value=self.home), \
+                patch.object(voice.shutil, "which", side_effect=lambda name: name == "pacman"), \
+                patch.object(voice.subprocess, "run") as run, \
+                patch("builtins.print") as output:
+            with self.assertRaisesRegex(ValueError, "manually"):
+                voice.install()
+        run.assert_not_called()
+        text = "\n".join(str(call.args[0]) for call in output.call_args_list)
+        self.assertIn("sudo pacman -S --needed -- libpulse uv curl", text)
 
     def test_desktop_options_cannot_run_from_read_only_check(self):
         for args in (["--check", "--voice"], ["--verify", "--dropdown"],
