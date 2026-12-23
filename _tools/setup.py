@@ -17,6 +17,7 @@ import connections
 import development
 import integrations
 import desktop_options
+import package_setup
 import install_desktop
 import worker_github
 import updater
@@ -62,6 +63,17 @@ def create_credentials():
 
 
 def ensure_langfuse(interactive):
+    if not shutil.which("uv"):
+        if interactive:
+            installed = package_setup.install_missing(
+                ["uv"], purpose="Langfuse SDK", review=True)
+        else:
+            package_setup.show_manual(["uv"])
+            installed = False
+        if not installed:
+            raise ValueError("Install uv manually or rerun setup interactively, then retry Langfuse.")
+        if not shutil.which("uv"):
+            raise ValueError("uv is still missing after installation. Retry ./richy setup --langfuse on.")
     if not ENV.exists() and interactive:
         print("Use a Langfuse project's API keys. They stay in ~/.local/share/richy/langfuse.env.")
         create_credentials()
@@ -78,6 +90,25 @@ def ensure_sdk():
                         check=False, capture_output=True, text=True).stdout.strip() == SDK.split("==")[1]:
         return
     subprocess.run(["uv", "pip", "install", "--python", TRACE, SDK], check=True)
+
+
+def ensure_social(interactive):
+    missing = []
+    if not development.node_ready():
+        missing.append("nodejs")
+    if not shutil.which("npm"):
+        missing.append("npm")
+    if missing:
+        if interactive:
+            installed = package_setup.install_missing(
+                missing, purpose="social search", review=True)
+        else:
+            package_setup.show_manual(missing)
+            installed = False
+        if not installed:
+            raise ValueError("Install Node.js 22.13+ and npm manually, then retry social setup.")
+    if not development.node_ready() or not shutil.which("npm"):
+        raise ValueError("Node.js 22.13+ and npm are required for social setup.")
 
 
 def verified_langfuse():
@@ -104,14 +135,12 @@ def verify_tracker(settings):
                 raise RuntimeError("Linear did not return a connected account.")
 
 
-def doctor(settings, online):
+def doctor(settings, online, *, config_only=False):
     provider = settings.get("provider", "codex")
     client = connections.client(provider)
     problems = []
-    missing = [name for name in ("git", "desktop-file-validate", "fd") if not shutil.which(name)]
-    if missing:
-        problems.append("Install for local tests: " + ", ".join(missing))
     result = {"provider": provider, "model": settings.get("model", "default"),
+              "core": development.core_plan(client),
               "development": development.plan(sys.modules[__name__], client),
               "configured": connections.settings_file(ROOT).is_file(),
               "tracker": settings["tracker"], "langfuse": settings["langfuse"],
@@ -119,6 +148,10 @@ def doctor(settings, online):
               "desktop_options": desktop_options.status(ROOT),
               "social_installed": (SOCIAL / "node_modules/api-anything/package.json").is_file(),
               "problems": problems}
+    if not config_only and (result["configured"] or online) and not result["core"]["ready"]:
+        missing = result["core"]["packages"] + result["core"]["manual"]
+        problems.append("Core chat is not ready. Install or select the missing requirements: "
+                        + ", ".join(missing))
     result.update({k: settings[k] for k in ("slots", "project") if k in settings})
     result["auto_updates"] = updater.enabled(ROOT)
     result["auto_file"] = settings.get("auto_file", False)
@@ -160,6 +193,35 @@ def doctor(settings, online):
         result["verified"] = verified
     print(json.dumps(result, indent=2))
     return 1 if problems else 0
+
+
+def first_chat_setup(app, args, settings, parser):
+    """Configure only the selected chat client on a fresh interactive install."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        parser.error("Use a terminal for first-time setup.")
+    print("Richy core setup • optional tools can wait until after your first chat.")
+    current = settings.get("provider", "codex")
+    provider = args.provider or integrations.choose_provider(current)
+    client = connections.client(provider)
+    if not development.install_core(client, review=True):
+        print("Core setup paused. No provider settings were saved; retry ./richy setup.")
+        return 1
+
+    integrations.offer_provider(app, provider)
+    selected = args.model
+    if selected is None:
+        selected = integrations.choose_model(
+            app, provider, settings.get("model") if provider == current else None
+        )
+    connections.set_provider(settings, provider, selected)
+    connections.save(ROOT, settings)
+    choices = {k: v for k, v in vars(args).items() if k in connections.REVIEW_KEYS and v is not None}
+    if choices:
+        connections.save_review(ROOT, choices)
+    print("Core chat setup is ready. Start ./_tools/agent, or ./_tools/terminal if tmux is installed.")
+    print("After your first chat, run ./richy setup to review optional integrations and desktop tools.")
+    print("Use ./richy setup --dev --check to preview the optional developer/test toolchain.")
+    return 0
 
 
 def choose_model(current):
@@ -221,6 +283,7 @@ def main():
     modes.add_argument("--first-run", action="store_true", help=argparse.SUPPRESS)
     modes.add_argument("--non-interactive", action="store_true", help="apply only the specified settings")
     modes.add_argument("--print-model", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--config-only", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--model", type=connections.model_id, help="model ID for new chats and workers, or default")
     parser.add_argument("--auto-updates", choices=("on", "off"), help="stage tested updates daily for new chats")
     parser.add_argument("--tracker", choices=connections.TRACKERS)
@@ -266,6 +329,8 @@ def main():
             parser.error("Run --permissions separately from setup changes.")
         import provider_review
         raise SystemExit(provider_review.report(connections.review_settings(ROOT), connections.read(ROOT), args.probe_claude_mode))
+    if args.config_only and not args.check:
+        parser.error("--config-only requires --check.")
     app = sys.modules[__name__]
     if args.dev:
         if any(value != parser.get_default(key) for key, value in vars(args).items()
@@ -281,8 +346,8 @@ def main():
         if not args.non_interactive and not (sys.stdin.isatty() and sys.stdout.isatty()):
             parser.error("Use a terminal to review installation or pass --non-interactive --dev.")
         return int(not development.install(app, client, review=not args.non_interactive))
-    if args.first_run and connections.settings_file(ROOT).exists():
-        return 0
+    settings_path = connections.settings_file(ROOT)
+    fresh = not settings_path.exists()
     settings = connections.read(ROOT)
     current = settings.get("provider", "codex")
     args.client = connections.client(args.provider or current)
@@ -300,17 +365,34 @@ def main():
                 parser.error("Use --desktop-plan separately.")
             desktop_options.configure(ROOT, args)
             return 0
-        return doctor(settings, args.verify)
+        return doctor(settings, args.verify, config_only=args.config_only)
     os.umask(0o077)
     interactive = not args.non_interactive
     if interactive:
+        core_options = {
+            "first_run", "non_interactive", "provider", "model", "client",
+            *connections.REVIEW_KEYS,
+        }
+        explicit_extras = any(
+            value != parser.get_default(key)
+            for key, value in vars(args).items()
+            if key not in core_options
+        )
+        if args.first_run and explicit_extras:
+            parser.error("Use --first-run separately from optional setup actions.")
+        if args.first_run and not fresh and not (args.provider or args.model or choices):
+            if development.core_plan(args.client)["ready"]:
+                return 0
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             parser.error("Use a terminal for guided setup, or pass --non-interactive.")
+        if args.first_run or (fresh and not explicit_extras):
+            return first_chat_setup(app, args, settings, parser)
         print("Richy setup • local tests and task memory work without a tracker or tracing.")
     provider = args.provider or (integrations.choose_provider(current) if interactive else current)
     args.client = connections.client(provider)
     if interactive:
-        development.install(app, args.client)
+        if not development.install_core(args.client, review=True):
+            return 1
         integrations.offer_provider(app, provider)
     selected = args.model
     if interactive and selected is None:
@@ -394,6 +476,7 @@ def main():
         connections.save_review(ROOT, choices)
     if args.social or (interactive and not development.locked(ROOT, "marketplace")
                        and yes("Install API Anything and MCP dependencies with npm?")):
+        ensure_social(interactive)
         subprocess.run(["npm", "ci", "--ignore-scripts", "--prefix", SOCIAL], check=True)
     probe = interactive and (data["langfuse"] or data["tracker"] != "none") and yes(
         "Verify the enabled connections now without posting comments or traces?", True)

@@ -196,7 +196,7 @@ def preflight(root, target):
         git(tree, "checkout", "--quiet", "--detach", target)
         env = dict(HOME=folder, PATH=os.environ["PATH"], LANG="C.UTF-8",
                    GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1")
-        verify(tree, "setup", "--check", env=env)
+        verify(tree, "setup", "--check", "--config-only", env=env)
         verify(tree, "regress", "--offline", env=env)
 
 
@@ -227,7 +227,7 @@ def install(root, data, old, new):
     data.pop("held", None)
     save(root, data)
     try:
-        verify(root, "setup", "--check")
+        verify(root, "setup", "--check", "--config-only")
         verify(root, "skills")
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         rollback(root, data)

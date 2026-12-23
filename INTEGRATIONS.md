@@ -4,20 +4,20 @@ Richy lets each Git clone choose a chat client and model. The same choice applie
 
 ## First installation
 
-On Omarchy, start with Git and Python 3.11 or newer. In the clone run `./richy setup`. Choose a provider first. Review the missing packages and libraries, then decide whether to install them. Sign-in, issue comments, tracing, desktop changes and VM downloads are separate choices. You can decline installation and come back later.
+On Omarchy, start with Git and Python 3.11 or newer. In the clone run `./richy setup` and choose a provider. The first run checks only core requirements. It shows found and missing items, the exact Omarchy package action, and a manual fallback before downloading anything. Optional tools stay deferred until the core chat is ready; rerun setup after your first chat to review them.
 
 | Command | Effect |
 | --- | --- |
-| `./richy setup --check` | Inspect local settings, missing desktop commands and the development plan without connecting. |
+| `./richy setup --check` | Inspect core chat readiness, local settings and optional desktop/development requirements without connecting. Exit 1 means configuration checks failed or the configured client is missing. In a fresh clone, inspect `core.ready` for the default client. |
 | `./richy setup --dev --check --provider claude` | Print the Claude development plan. Exit 1 means missing dependencies. |
 | `./richy setup --dev --provider opencode` | Review and install missing dependencies. This leaves saved account and model preferences alone. |
-| `./richy setup --dev --non-interactive` | Install the saved client's development environment without a Richy confirmation. Package manager prompts may still apply. |
+| `./richy setup --dev --non-interactive` | Install the saved client's optional development environment without a Richy confirmation. Package manager prompts may still apply. |
 | `./richy integrations` | Display client availability and local service choices. This performs no network checks. |
 | `./richy integrations connect NAME` | Open the service's sign-in flow in a terminal or browser. |
 | `./richy integrations verify NAME` | Check one account or model catalog without sending a model prompt. |
 | `./richy setup --verify` | Check the configured tracker, linked project and Langfuse connection. |
 
-The development plan checks the selected CLI, Git, SSH, GnuPG, Python, compiler and build tools, terminal and search tools, GitHub CLI, uv, the system Node.js 22.13+ runtime, npm and a Chromium browser. It checks the direct dependencies against both npm locks and the pinned Langfuse SDK in the local environment. Installation uses `omarchy pkg add`, `npm ci --ignore-scripts` for missing or mismatched module trees and uv for the SDK. Recheck after installing. Installing the SDK alone sends no metrics. The optional Google Chrome and KVM indicators are separate from development readiness. Voice, Windows, Android images and browser profiles have their own setup steps. On another distribution install the listed equivalents manually.
+The development plan checks the selected CLI, Git, SSH, GnuPG, Python, compiler and build tools, terminal and search tools, GitHub CLI, uv, Node.js 22.13+, npm and a Chromium browser. It checks the direct dependencies against both npm locks and the pinned Langfuse SDK. For missing system packages it offers the exact `omarchy pkg add` action; if Omarchy is unavailable, it prints manual package steps and does not guess another installer. It uses `npm ci --ignore-scripts` for missing or mismatched module trees and uv for the SDK. Recheck after installing. Installing the SDK alone sends no metrics. The optional Google Chrome and KVM indicators are separate from development readiness. Voice, Windows, Android images and browser profiles have their own setup steps.
 
 ## Choose a model
 
