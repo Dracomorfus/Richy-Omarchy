@@ -50,6 +50,8 @@ Richy needs Git and Python 3.11 or newer. Other tools are checked when you choos
 
 ### 2. Clone Richy
 
+The [pinned bootstrap](BOOTSTRAP.md) is available for release preparation. Use the Git steps below until its release URL and checksum are published.
+
 Skip this step if you already cloned [your own repository](#your-own-repository). Use a Git clone so Richy can save settings inside its Git directory.
 
 ```bash
