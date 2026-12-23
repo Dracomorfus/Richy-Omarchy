@@ -202,6 +202,8 @@ Run `./richy setup --verify` to check access. When ready to send results, run `.
 
 Run `./richy setup` inside Omarchy and choose **Install Richy Terminal** for the guided desktop options. Use one checkout per account. The menu launcher and attention watcher can bring the terminal forward for questions and show a green check when work finishes. Press any key to dismiss it.
 
+If you use Rex, the [optional Rex integration](presentation/rex/README.md) opens Richy chats and shows handoffs and attention notes in Rex.
+
 All extras are optional. Run these commands from inside your chosen checkout. **Super + backtick** normally toggles Omarchy’s Quake console. To keep Quake, choose another shortcut, for example **Super + Alt + Y**. Preview checks your actual bindings before changing anything.
 
 ```bash

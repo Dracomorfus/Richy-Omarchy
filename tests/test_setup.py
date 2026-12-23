@@ -30,6 +30,7 @@ class Setup(unittest.TestCase):
         for path in (ROOT / "_tools").iterdir():
             if path.is_file():
                 shutil.copy2(path, self.tools)
+        shutil.copytree(ROOT / "presentation", self.repo / "presentation")
         self.git("init", "-q", "-b", "main")
         self.git("remote", "add", "origin", "git@github.com:demo/Richy.git")
 
@@ -46,6 +47,55 @@ class Setup(unittest.TestCase):
         file = self.bin / name
         file.write_text("#!/bin/sh\n" + body + "\n")
         file.chmod(0o700)
+
+    def test_rex_presentation_installs_plugin_and_records_choice(self):
+        out = self.cli("--non-interactive", "--presentation", "rex", "--rex-session", "Agent")
+        self.assertIn("Rex presentation", out)
+        config = self.home / ".local/share/richy/presentation.json"
+        self.assertEqual(json.loads(config.read_text()),
+                         {"presentation": "rex", "rex_session": "Agent"})
+        self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+        init = self.home / ".config/rex/init.lua"
+        module = self.home / ".config/rex/richy/presentation.lua"
+        plugin = self.home / ".config/rex/richy/plugin.lua"
+        self.assertEqual('require("richy.presentation")\n', init.read_text())
+        self.assertIn("richy_attention", module.read_text())
+        self.assertEqual(plugin.read_bytes(),
+                         (self.repo / "presentation/rex/richy/plugin.lua").read_bytes())
+        init.write_text("-- custom config\n")
+        plugin.write_text("-- custom plugin\n")
+        out = self.cli("--non-interactive", "--presentation", "rex")
+        self.assertIn("Previous Rex config saved", out)
+        backups = list((self.home / ".config/rex").glob("init.lua.before-rex-*"))
+        self.assertEqual([b.read_text() for b in backups], ["-- custom config\n"])
+        self.assertEqual(init.read_text(), 'require("richy.presentation")\n-- custom config\n')
+        self.assertEqual([b.read_text() for b in plugin.parent.glob("plugin.lua.before-rex-*")],
+                         ["-- custom plugin\n"])
+        self.assertNotIn("Previous Rex config saved", self.cli("--presentation", "rex"))
+        self.assertFalse(self.settings.exists())
+        self.cli("--non-interactive", "--presentation", "terminal")
+        self.assertEqual(json.loads(config.read_text()),
+                         {"presentation": "terminal", "rex_session": "Richy"})
+        self.cli("--non-interactive", "--rex-session", "Agent", ok=False)
+
+    def test_bad_rex_session_and_link_leave_files_unchanged(self):
+        self.cli("--presentation", "rex", "--rex-session", " ", ok=False)
+        rex = self.home / ".config/rex"
+        self.assertFalse(rex.exists())
+        rex.mkdir(parents=True)
+        other = self.home / "custom.lua"
+        other.write_text("-- custom\n")
+        init = rex / "init.lua"
+        init.symlink_to(other)
+        self.cli("--presentation", "rex", ok=False)
+        self.assertTrue(init.is_symlink())
+        self.assertEqual(other.read_text(), "-- custom\n")
+        self.assertFalse((rex / "richy").exists())
+
+    def test_check_does_not_change_presentation(self):
+        out = self.cli("--check", "--presentation", "rex", ok=False)
+        self.assertIn("separate setup command", out)
+        self.assertFalse((self.home / ".config/rex").exists())
 
     def test_default_and_check_stay_local(self):
         self.shim("gh", 'touch "$HOME/gh-called"')
